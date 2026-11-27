@@ -24,6 +24,7 @@ import { ApiService } from '../../core/api.service';
 import { Pair, Player, RoundSeat, Seat, Team } from '../../core/api.types';
 
 import { PlayerDialog } from '../admin/dialogs/player-dialog';
+import { RelaisReplace } from '../../shared/relais-replace';
 import { DrawnSeat, Orientation, drawSeats } from './seat-draw';
 
 @Component({
@@ -42,6 +43,7 @@ import { DrawnSeat, Orientation, drawSeats } from './seat-draw';
     MatProgressSpinnerModule,
     MatSnackBarModule,
     MatDialogModule,
+    RelaisReplace,
   ],
   template: `
     <button type="button" class="back" (click)="goBack()">
@@ -224,6 +226,12 @@ import { DrawnSeat, Orientation, drawSeats } from './seat-draw';
         }
       </mat-card-actions>
     </mat-card>
+
+    <!-- Placement fait : un retardataire peut prendre la place d'un Relais
+         (même encadré que sur les pages de manche et du tournoi). -->
+    @if (roundCount() > 0) {
+      <app-relais-replace [subTournamentId]="subTournamentId()" (changed)="refreshTeams()" />
+    }
 
     @if (registeredPlayers().length > 0) {
       <mat-card class="form-card swap-card">

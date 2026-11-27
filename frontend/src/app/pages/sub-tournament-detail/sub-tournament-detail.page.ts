@@ -13,6 +13,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { PlacementMode, Round, SubTournament, TableResult } from '../../core/api.types';
+import { RelaisReplace } from '../../shared/relais-replace';
 
 // Page d'un tournoi hebdomadaire (sub_tournament). C'est l'écran de pilotage
 // de la soirée : joueurs présents → mise en place → saisie par manche →
@@ -29,6 +30,7 @@ import { PlacementMode, Round, SubTournament, TableResult } from '../../core/api
     MatSnackBarModule,
     MatFormFieldModule,
     MatSelectModule,
+    RelaisReplace,
   ],
   template: `
     @if (sub(); as s) {
@@ -246,6 +248,11 @@ import { PlacementMode, Round, SubTournament, TableResult } from '../../core/api
           </div>
         </mat-card-content>
       </mat-card>
+      <!-- Retardataire à la place d'un Relais, y compris après la fin de la
+           soirée et l'enregistrement du classement. -->
+      @if (auth.isAdmin() && rounds().length > 0) {
+        <app-relais-replace class="relais-after-steps" [subTournamentId]="s.id" (changed)="loadRounds(s.id)" />
+      }
       }
     }
   `,
@@ -256,6 +263,8 @@ import { PlacementMode, Round, SubTournament, TableResult } from '../../core/api
     }
     h1 { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
     .ml { margin-left: 4px; }
+    .relais-after-steps { display: block; margin-top: 16px; }
+    @media print { .relais-after-steps { display: none; } }
     .empty { color: #757575; margin: 0 0 8px 56px; }
     .imported { color: #616161; margin: 0 0 12px; }
     .steps mat-card-content { display: flex; flex-direction: column; gap: 8px; padding-top: 16px; }

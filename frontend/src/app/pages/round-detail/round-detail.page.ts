@@ -16,6 +16,7 @@ import { AuthService } from '../../core/auth.service';
 import { Player, Round, RoundSeat } from '../../core/api.types';
 import { PlayerDialog } from '../admin/dialogs/player-dialog';
 import { PlacementFix } from './placement-fix';
+import { RelaisReplace } from '../../shared/relais-replace';
 
 @Component({
   selector: 'app-round-detail-page',
@@ -28,6 +29,7 @@ import { PlacementFix } from './placement-fix';
     MatProgressSpinnerModule,
     MatSnackBarModule,
     PlacementFix,
+    RelaisReplace,
   ],
   template: `
     @if (round(); as r0) {
@@ -112,6 +114,10 @@ import { PlacementFix } from './placement-fix';
            de jouer (retardataire, erreur de pointage, retrait). -->
       @if (auth.isAdmin() && r.round_number === 1 && scoresChecked() && !hasScores() && r.tables && r.tables.length > 0) {
         <app-placement-fix [round]="r" (changed)="refresh(r.id)" />
+      } @else if (auth.isAdmin() && scoresChecked()) {
+        <!-- Soirée commencée (ou manche suivante) : un retardataire peut
+             encore prendre la place d'un Relais. -->
+        <app-relais-replace [subTournamentId]="r.sub_tournament_id" (changed)="refresh(r.id)" />
       }
 
       @if (!r.tables || r.tables.length === 0) {
