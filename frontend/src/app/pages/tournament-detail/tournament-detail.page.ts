@@ -307,7 +307,7 @@ export class SubTournamentDialog implements OnInit {
                   <th rowspan="2" class="sl sl-edge">Joueur</th>
                   @for (st of challengeRanking()!.sub_tournaments; track st.id) {
                     <th class="tour" [attr.colspan]="dateSpan()" [title]="st.label + ' — ' + st.players + ' joueurs'">
-                      {{ shortLabel(st.label) }}
+                      <span class="tour-label">{{ shortLabel(st.label) }}</span>
                     </th>
                   }
                   @if (detailMode() === 'full' || !printing()) {
@@ -458,7 +458,14 @@ export class SubTournamentDialog implements OnInit {
     .challenge-table tr.first td { background: rgba(255, 215, 0, 0.25); font-weight: 600; }
     /* Titre de tournoi court (« 02/09 ») ; un nom sans date passe à la ligne
        plutôt que d'élargir la colonne. */
-    .challenge-table th.tour { white-space: normal; max-width: 7em; line-height: 1.15; }
+    /* La largeur maximale d'une cellule d'en-tête est ignorée par les
+       navigateurs : c'est un bloc intérieur qui la limite. Un nom long
+       (sans date) passe à la ligne ; seul un mot plus long que la colonne est
+       coupé (« break-word » : une date comme « 02/09 » n'est jamais coupée). */
+    .challenge-table th.tour .tour-label {
+      display: inline-block; max-width: 5em; white-space: normal;
+      overflow-wrap: break-word; line-height: 1.15; vertical-align: bottom;
+    }
     /* Écran : Place / Licence / Joueur figés à gauche, totaux figés à droite,
        les tournois défilent entre les deux. Positions posées par
        stickColumns() d'après la largeur réelle des colonnes. */

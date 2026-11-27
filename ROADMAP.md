@@ -7,6 +7,67 @@
 
 ---
 
+## 🚧 Prochaine version — Retours sur la v3.0.40 *(en test, non livrée)*
+
+### Un retardataire prend la place d'un Relais, à tout moment
+
+Retour du 2026-11-27 sur la v3.0.40 : remplacer un Relais par un joueur
+arrivé en retard doit être possible à la préparation du placement, une fois
+le tournoi commencé, et même après l'enregistrement du classement. Le
+serveur le permettait déjà (substitution d'un Relais), mais l'écran ne le
+proposait que sur « Joueurs présents », ou sur la manche 1 avant tout score.
+
+- Encadré « Un retardataire prend la place d'un Relais »
+  (`shared/relais-replace.ts`) sur la page **« Joueurs présents »**, sur
+  **chaque page de manche** (sauf la manche 1 avant tout score, où le bloc
+  de correction le fait déjà) et sur la **page du tournoi**, y compris
+  tournoi terminé. Bouton « Nouveau joueur » intégré : quand tous les
+  joueurs connus sont déjà inscrits, le retardataire se crée sur place. Affiché tant qu'un
+  Relais est en jeu, pour l'administrateur, jamais à l'impression.
+- Choix du club : le retardataire prend la place du Relais à **toutes** les
+  manches et **reprend les points déjà marqués** par ce Relais ; le
+  classement du tournoi et celui du Challenge sont recalculés. Comportement
+  du serveur inchangé.
+- Pas de migration.
+
+#### Vérifié
+
+Tournoi terminé (14 joueurs, 2 Relais, 2 manches validées, compté au
+Challenge) : remplacement depuis la page du tournoi → retardataire classé
+avec 2 manches et exactement les points du Relais, Challenge passé à
+15 joueurs ; second remplacement depuis la manche 2 ; encadré masqué quand
+plus aucun Relais n'est en jeu. Sur « Joueurs présents » (copie de la
+démo, 4 manches) : retardataire créé depuis l'encadré, présélectionné,
+placé aux 4 manches à la place du Relais. Non-régression : impressions identiques
+(hors numéro de version et date d'impression).
+
+### Classement du Challenge : titres de colonne réduits pour tous les noms
+
+Retour du 2026-11-27 sur la v3.0.40 : seules les premières colonnes
+avaient un titre réduit ; les autres restaient larges et le total n'était
+pas visible, à l'écran comme à l'impression. Deux causes :
+- la limite de largeur posée sur la cellule d'en-tête (`max-width`) est
+  **ignorée par les navigateurs** : un nom sans date restait en entier sur
+  une ligne (testé en v3.0.40 avec des noms tous datés seulement) ;
+- des formats de date n'étaient pas reconnus : « Classement 16092026 »,
+  « 23-sept », une date précédée d'un autre nombre (« Soirée 1 du 7 oct »).
+
+Corrections : le titre est placé dans un bloc intérieur limité à ~5
+caractères, qui passe à la ligne et ne coupe un mot que s'il dépasse la
+colonne (une date « 02/09 » n'est jamais coupée) ; reconnaissance des
+formats ci-dessus.
+
+#### Vérifié
+
+Challenge de 15 tournois aux noms variés (dates en chiffres, en lettres,
+« Classement JJMMAAAA », noms sans date, mot très long) : impression A4
+paysage qui tient, colonnes étroites, totaux visibles ; écran 1920 px :
+tout tient ; écran 1366 px : totaux toujours visibles (colonnes figées),
+56 px de défilement restant avec 7 noms sans date. Challenge daté à
+15 tournois inchangé. Tests unitaires des titres (18 cas).
+
+---
+
 ## ✅ v3.0.40 — Consignes de position, doublons, placement corrigeable, Challenge lisible *(livré, 2026-11-25)*
 
 Signalé le 2026-11-25 : à la préparation du placement, les consignes de

@@ -31,12 +31,20 @@ export function shortTournamentLabel(label: string): string {
     const m = Number(num[2]);
     if (d >= 1 && d <= 31 && m >= 1 && m <= 12) return `${pad(d)}/${pad(m)}`;
   }
-  // 25 novembre, 1er déc., 3 sept 2026
+  // 02092026 (nom de fichier « Classement JJMMAAAA » de l'Excel du club)
+  const packed = s.match(/(?:^|\D)(\d{2})(\d{2})(\d{4})(?!\d)/);
+  if (packed) {
+    const d = Number(packed[1]);
+    const m = Number(packed[2]);
+    if (d >= 1 && d <= 31 && m >= 1 && m <= 12) return `${pad(d)}/${pad(m)}`;
+  }
+  // 25 novembre, 1er déc., 3 sept 2026, 23-sept, 7.oct
   const plain = s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-  const txt = plain.match(/(?:^|\D)(\d{1,2})(?:er)?\s+([a-z]+)/);
-  if (txt && MONTHS[txt[2]] !== undefined) {
+  // Toutes les occurrences « nombre + mot » : dans « Soirée 1 du 7 oct »,
+  // la date est la seconde.
+  for (const txt of plain.matchAll(/(?:^|\D)(\d{1,2})(?:er)?[\s.\-\/]*([a-z]+)/g)) {
     const d = Number(txt[1]);
-    if (d >= 1 && d <= 31) return `${pad(d)}/${pad(MONTHS[txt[2]])}`;
+    if (MONTHS[txt[2]] !== undefined && d >= 1 && d <= 31) return `${pad(d)}/${pad(MONTHS[txt[2]])}`;
   }
   return s;
 }
