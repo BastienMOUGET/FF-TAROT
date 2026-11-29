@@ -7,7 +7,10 @@
 
 ---
 
-## 🚧 Prochaine version — Retours sur la v3.0.40 *(en test, non livrée)*
+## ✅ v3.0.41 — Retardataire à la place d'un Relais, Challenge lisible, tournois simples et par équipes *(livré, 2026-11-29)*
+
+Retours sur la v3.0.40 et cahier des charges « Logiciel Tarot ». **Une migration : `012_single_and_team_tournaments.sql`.**
+Installation par-dessus la précédente, sans perte de données.
 
 ### Un retardataire prend la place d'un Relais, à tout moment
 
