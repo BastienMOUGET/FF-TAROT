@@ -221,16 +221,18 @@ public class ModTeams {
             let s0: List<string> = seated.Get(0)
             if (Db.CellInt(s0.Get(0)) == 0) { return HttpErr.BadRequest("Ce Relais ne joue pas dans ce tournoi") }
         } else {
+            // Inscrit = dans une table du tirage individuel OU dans une équipe
+            // d'un tournoi par équipes (migration 012).
             let inscr: List<List<string>> = db.Rows(
-                "SELECT COUNT(*) FROM team_players tp JOIN teams t ON t.id = tp.team_id WHERE t.sub_tournament_id = ? AND tp.player_id = ?",
-                Db.P2(subId, fromId))
+                "SELECT (SELECT COUNT(*) FROM team_players tp JOIN teams t ON t.id = tp.team_id WHERE t.sub_tournament_id = ? AND tp.player_id = ?) + (SELECT COUNT(*) FROM squad_players sp JOIN squads sq ON sq.id = sp.squad_id WHERE sq.sub_tournament_id = ? AND sp.player_id = ?)",
+                Db.P4(subId, fromId, subId, fromId))
             let i0: List<string> = inscr.Get(0)
             if (Db.CellInt(i0.Get(0)) == 0) { return HttpErr.BadRequest(f0.Get(1) + " " + f0.Get(0) + " n'est pas inscrit dans ce tournoi") }
         }
 
         let already: List<List<string>> = db.Rows(
-            "SELECT COUNT(*) FROM team_players tp JOIN teams t ON t.id = tp.team_id WHERE t.sub_tournament_id = ? AND tp.player_id = ?",
-            Db.P2(subId, toId))
+            "SELECT (SELECT COUNT(*) FROM team_players tp JOIN teams t ON t.id = tp.team_id WHERE t.sub_tournament_id = ? AND tp.player_id = ?) + (SELECT COUNT(*) FROM squad_players sp JOIN squads sq ON sq.id = sp.squad_id WHERE sq.sub_tournament_id = ? AND sp.player_id = ?)",
+            Db.P4(subId, toId, subId, toId))
         let a0: List<string> = already.Get(0)
         if (Db.CellInt(a0.Get(0)) > 0) { return HttpErr.BadRequest(t0.Get(1) + " " + t0.Get(0) + " est déjà inscrit dans ce tournoi : il jouerait deux fois") }
 
@@ -274,6 +276,12 @@ public class ModTeams {
                 Db.P3(toId, subId, fromId))
             if (!okTp) { db.Rollback() return HttpErr.FromDb(db.LastError()) }
         }
+        // Tournoi par équipes : le remplaçant prend aussi la place du joueur
+        // dans son équipe (migration 012).
+        let okSq: bool = db.Exec(
+            "UPDATE squad_players sp JOIN squads s ON s.id = sp.squad_id SET sp.player_id = ? WHERE s.sub_tournament_id = ? AND sp.player_id = ?",
+            Db.P3(toId, subId, fromId))
+        if (!okSq) { db.Rollback() return HttpErr.FromDb(db.LastError()) }
         let okSeats: bool = db.Exec(
             "UPDATE seats s JOIN rounds r ON r.id = s.round_id SET s.player_id = ? WHERE r.sub_tournament_id = ? AND s.player_id = ?",
             Db.P3(toId, subId, fromId))

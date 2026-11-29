@@ -208,7 +208,7 @@ public class ModRounds {
 
         // Mode de placement du tournoi (migration 008) : mouvement standard,
         // ou tables formées par niveau d'après le classement en cours.
-        let subRows: List<List<string>> = db.Rows("SELECT placement_mode, rounds_planned FROM sub_tournaments WHERE id = ?", Db.P1(subId))
+        let subRows: List<List<string>> = db.Rows("SELECT placement_mode, rounds_planned, COALESCE(team_size, 0) FROM sub_tournaments WHERE id = ?", Db.P1(subId))
         if (subRows.Count() == 0) { return HttpErr.NotFound() }
         let sr: List<string> = subRows.Get(0)
         let mode: string = sr.Get(0)
@@ -220,8 +220,33 @@ public class ModRounds {
         }
 
         var seats: List<SeatRow> = new List<SeatRow>()
+        // Tournoi par équipes (migration 012) : chaque manche est tirée au
+        // sort, coéquipiers jamais à la même table.
+        let teamSize: int = Db.CellInt(sr.Get(2))
 
-        if (byLevel) {
+        if (teamSize > 0) {
+            let sq: List<List<string>> = db.Rows(
+                "SELECT s.id, sp.player_id FROM squads s JOIN squad_players sp ON sp.squad_id = s.id WHERE s.sub_tournament_id = ? ORDER BY s.squad_number ASC, sp.id ASC",
+                Db.P1(subId))
+            if (sq.Count() == 0) { return HttpErr.BadRequest("Aucune équipe constituée pour ce tournoi") }
+            let pids: List<int> = new List<int>()
+            let squadOf: List<int> = new List<int>()
+            for i in 0..sq.Count() {
+                let q: List<string> = sq.Get(i)
+                squadOf.Add(Db.CellInt(q.Get(0)))
+                pids.Add(Db.CellInt(q.Get(1)))
+            }
+            let plan: List<int> = Placement.Decompose(pids.Count())
+            if (plan.Count() == 0) {
+                return HttpErr.BadRequest("Placement impossible avec " + String.FromInt(pids.Count()) + " joueurs (ni tables de 4 ni de 3).")
+            }
+            if (plan.Get(0) + plan.Get(1) < teamSize) {
+                return HttpErr.BadRequest("Il faut au moins " + String.FromInt(teamSize) + " tables pour que les " + String.FromInt(teamSize) + " joueurs d'une équipe soient à des tables différentes : ajoutez des équipes.")
+            }
+            let relaisIds: List<int> = ModRounds.RelaisIds(db, plan.Get(1))
+            seats = Placement.GenerateTeamSeats(pids, squadOf, plan.Get(0), plan.Get(1), relaisIds)
+            if (seats.Count() == 0) { return HttpErr.BadRequest("Placement par équipes impossible") }
+        } else { if (byLevel) {
             // Classement cumulé des manches précédentes validées : il faut
             // qu'elles le soient toutes, sinon le niveau ne veut rien dire.
             let missing: int = ModRounds.UnvalidatedTables(db, subId, roundNumber)
@@ -302,7 +327,7 @@ public class ModRounds {
             // jouée (migration 009) : on passe le numéro de la manche.
             let offs: List<int> = ModMovementPatterns.OffsetsForPosition(db, nbTables, roundNumber)
             seats = Placement.GenerateNextSeats(prevSeats, offs.Get(0), offs.Get(1), offs.Get(2), offs.Get(3))
-        } }
+        } } }
 
         // Persistance transactionnelle.
         // table_results est indexé par (round_id, table_number), pas par joueur :

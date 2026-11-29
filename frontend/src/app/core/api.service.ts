@@ -7,7 +7,7 @@ import {
   ChallengeRanking, Club, Comite, DonneSet, Hand, Ligue, MovementPattern, Pair,
   Penalty, PenaltyType, Player, PlayerImportResult, PlayerImportRow, PpEntry,
   RankingDetail, RankingEntry, RankingImportResult, RankingImportRow, Round, RoundRanking, RouteSheet, Seat, Settings, SubTournament, TableResult, Team,
-  Tournament, User,
+  Tournament, User, Squad, SquadRankingEntry, TournamentKind,
 } from './api.types';
 
 export interface PlayerAnomaly {
@@ -93,8 +93,10 @@ export class ApiService {
     this.http.post<PlayerImportResult>(`${this.base}/players/import`, { players });
 
   /* ----- Tournois ----- */
-  tournaments = (): Observable<Tournament[]> =>
-    this.http.get<Tournament[]>(`${this.base}/tournaments`);
+  // `kind` : 'challenge' (menu Challenges), 'single' (Tournois simples) ou
+  // 'team' (Tournois par équipes). Sans filtre : tous.
+  tournaments = (kind?: TournamentKind): Observable<Tournament[]> =>
+    this.http.get<Tournament[]>(`${this.base}/tournaments`, kind ? { params: { kind } } : {});
   tournament = (id: number): Observable<Tournament> =>
     this.http.get<Tournament>(`${this.base}/tournaments/${id}`);
   createTournament = (data: Partial<Tournament>): Observable<Tournament> =>
@@ -103,6 +105,16 @@ export class ApiService {
     this.http.put<Tournament>(`${this.base}/tournaments/${id}`, data);
   deleteTournament = (id: number): Observable<void> =>
     this.http.delete<void>(`${this.base}/tournaments/${id}`);
+
+  /* ----- Équipes des tournois par équipes (migration 012) ----- */
+  squads = (subTournamentId: number): Observable<Squad[]> =>
+    this.http.get<Squad[]>(`${this.base}/sub-tournaments/${subTournamentId}/squads`);
+  createSquad = (subTournamentId: number, players: number[], name?: string): Observable<Squad> =>
+    this.http.post<Squad>(`${this.base}/sub-tournaments/${subTournamentId}/squads`, { players, ...(name ? { name } : {}) });
+  deleteSquad = (id: number): Observable<void> =>
+    this.http.delete<void>(`${this.base}/squads/${id}`);
+  squadRanking = (subTournamentId: number): Observable<SquadRankingEntry[]> =>
+    this.http.get<SquadRankingEntry[]>(`${this.base}/sub-tournaments/${subTournamentId}/squad-ranking`);
   challengeRanking = (tournamentId: number): Observable<ChallengeRanking> =>
     this.http.get<ChallengeRanking>(
       `${this.base}/tournaments/${tournamentId}/challenge-ranking`

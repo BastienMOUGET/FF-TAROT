@@ -20,7 +20,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 
 import { ApiService } from '../../core/api.service';
 import { SocketService } from '../../core/socket.service';
-import { RankingDetailEntry, RankingEntry } from '../../core/api.types';
+import { RankingDetailEntry, RankingEntry, SquadRankingEntry } from '../../core/api.types';
 import { ClubLogo } from '../../shared/club-logo';
 
 @Component({
@@ -118,6 +118,32 @@ import { ClubLogo } from '../../shared/club-logo';
       </p>
     }
 
+    <!-- Tournoi par équipes (migration 012) : total d'une équipe = somme des
+         totaux de ses joueurs ; l'individuel suit, inchangé. -->
+    @if (squadRanking().length > 0) {
+      <h2 class="section">Classement des équipes</h2>
+      <table class="squad-table mat-elevation-z2">
+        <thead>
+          <tr><th>Place</th><th>Équipe</th><th>Joueurs</th><th class="num">Total</th></tr>
+        </thead>
+        <tbody>
+          @for (q of squadRanking(); track q.squad_id) {
+            <tr [class.podium-1]="q.place === 1">
+              <td class="place">{{ q.place }}</td>
+              <td class="strong">{{ q.name || 'Équipe ' + q.squad_number }}</td>
+              <td>
+                @for (m of q.players; track m.player_id; let last = $last) {
+                  {{ m.name }} {{ m.firstname }} <span class="lic">({{ m.total }})</span>@if (!last) {, }
+                }
+              </td>
+              <td class="num strong">{{ q.total }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      <h2 class="section">Classement individuel</h2>
+    }
+
     @if (loading()) {
       <mat-progress-spinner mode="indeterminate" diameter="40" />
     } @else if (ranking().length === 0) {
@@ -200,6 +226,11 @@ import { ClubLogo } from '../../shared/club-logo';
     .updated { margin-left: 12px; color: #757575; font-size: 0.85em; }
     table { width: 100%; }
     .num { text-align: right; }
+    .section { margin: 16px 0 8px; font-size: 1.2em; }
+    .squad-table { border-collapse: collapse; margin-bottom: 20px; background: #fff; }
+    .squad-table th, .squad-table td { padding: 8px 12px; border-bottom: 1px solid #e0e0e0; text-align: left; }
+    .squad-table th.num, .squad-table td.num { text-align: right; }
+    .squad-table th { font-weight: 500; color: rgba(0, 0, 0, 0.6); font-size: 0.9em; }
     .place { font-weight: 600; }
     .strong { font-weight: 600; }
     .manche { color: #424242; }
@@ -219,6 +250,8 @@ import { ClubLogo } from '../../shared/club-logo';
       .print-head { gap: 10px; margin-bottom: 6px; }
       .lic { display: none; }
       tr { page-break-inside: avoid; }
+      .section { font-size: 12pt; margin: 6px 0 4px; }
+      .squad-table { margin-bottom: 8px; }
       .podium-1 { background: #ffe082 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       .positive { background: #dcedc8 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     }
@@ -236,6 +269,8 @@ export class RankingPage implements OnInit, OnDestroy {
   subTournamentId = signal<number>(0);
   throughRound = signal<number | null>(null);
   lastUpdate = signal<Date | null>(null);
+  squadRanking = signal<SquadRankingEntry[]>([]);
+  private isTeam = false;
 
   // Manche encore en saisie : la première dont toutes les tables ne sont pas
   // validées. Si tout est validé, la dernière — c'est là qu'on revient.
@@ -278,6 +313,7 @@ export class RankingPage implements OnInit, OnDestroy {
       if (ev && !this.throughRound() && ev.sub_tournament_id === this.subTournamentId()) {
         this.ranking.set(ev.ranking);
         this.lastUpdate.set(new Date());
+        if (this.isTeam) this.loadSquads();
       }
     });
   }
@@ -293,6 +329,10 @@ export class RankingPage implements OnInit, OnDestroy {
     this.api.subTournament(id).subscribe({
       next: (sub) => {
         document.title = `Classement ${sub.label} — PABB90`;
+        // Le classement des équipes porte sur toutes les manches validées :
+        // pas affiché sur un classement arrêté à une manche.
+        this.isTeam = Number(sub.team_size ?? 0) > 0 && !this.throughRound();
+        if (this.isTeam) this.loadSquads();
       },
       error: () => {},
     });
@@ -315,6 +355,13 @@ export class RankingPage implements OnInit, OnDestroy {
           },
           error: () => this.loading.set(false),
         }),
+    });
+  }
+
+  private loadSquads(): void {
+    this.api.squadRanking(this.subTournamentId()).subscribe({
+      next: (r) => this.squadRanking.set(r),
+      error: () => {},
     });
   }
 

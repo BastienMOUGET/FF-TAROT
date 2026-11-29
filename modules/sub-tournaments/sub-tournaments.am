@@ -7,7 +7,7 @@ import Amalgame.Json
 public class ModSubTournaments {
 
     static string SELECT_BASE() {
-        return "SELECT st.id, st.tournament_id, st.label, st.color, st.color_name, st.indice_pcn, st.championnat, st.donne_set_id, t.code AS tournament_code, t.name AS tournament_name, st.imported, st.rounds_planned, st.placement_mode FROM sub_tournaments st JOIN tournaments t ON t.id = st.tournament_id"
+        return "SELECT st.id, st.tournament_id, st.label, st.color, st.color_name, st.indice_pcn, st.championnat, st.donne_set_id, t.code AS tournament_code, t.name AS tournament_name, st.imported, st.rounds_planned, st.placement_mode, st.team_size, t.kind FROM sub_tournaments st JOIN tournaments t ON t.id = st.tournament_id"
     }
 
     public static JsonValue Row(List<string> r) {
@@ -25,6 +25,8 @@ public class ModSubTournaments {
         o.AppendEntry("imported", J.CellBool(r.Get(10)))
         o.AppendEntry("rounds_planned", J.CellInt(r.Get(11)))
         o.AppendEntry("placement_mode", J.CellStr(r.Get(12)))
+        o.AppendEntry("team_size", J.CellIntN(r.Get(13)))
+        o.AppendEntry("tournament_kind", J.CellStr(r.Get(14)))
         return o
     }
 
@@ -70,6 +72,9 @@ public class ModSubTournaments {
         if (planned > 12) { planned = 12 }
         ins.Set("rounds_planned", String.FromInt(planned))
         ins.Set("placement_mode", ModSubTournaments.PlacementMode(b))
+        // Tournoi par équipes : 2 ou 4 joueurs par équipe (migration 012).
+        let ts: string = Fld.IntOr(b, "team_size", "0")
+        if (ts == "2" || ts == "4") { ins.Set("team_size", ts) } else { ins.SetNull("team_size") }
     }
 
     // Mode de placement demandé, "movement" si absent ou inconnu.

@@ -34,12 +34,19 @@ import { RelaisReplace } from '../../shared/relais-replace';
   ],
   template: `
     @if (sub(); as s) {
-      <a [routerLink]="['/tournaments', s.tournament_id]" class="back">
-        <mat-icon>arrow_back</mat-icon> Retour au challenge
-        @if (s.tournament_name) {
-          <span>{{ s.tournament_name }}</span>
-        }
-      </a>
+      @if (s.tournament_kind === 'single' || s.tournament_kind === 'team') {
+        <a [routerLink]="[s.tournament_kind === 'team' ? '/equipes' : '/simples']" class="back">
+          <mat-icon>arrow_back</mat-icon>
+          {{ s.tournament_kind === 'team' ? 'Retour aux tournois par équipes' : 'Retour aux tournois simples' }}
+        </a>
+      } @else {
+        <a [routerLink]="['/tournaments', s.tournament_id]" class="back">
+          <mat-icon>arrow_back</mat-icon> Retour au challenge
+          @if (s.tournament_name) {
+            <span>{{ s.tournament_name }}</span>
+          }
+        </a>
+      }
     }
 
     @if (loading()) {
@@ -50,12 +57,16 @@ import { RelaisReplace } from '../../shared/relais-replace';
         @if (+s.indice_pcn > 0) {
           <mat-chip class="ml">PCN {{ s.indice_pcn }}</mat-chip>
         }
-        @if (!s.imported && (s.placement_mode ?? 'movement') !== 'movement') {
+        @if (isTeam(s)) {
+          <mat-chip class="ml level-chip">Équipes de {{ s.team_size }}</mat-chip>
+        } @else if (!s.imported && (s.placement_mode ?? 'movement') !== 'movement') {
           <mat-chip class="ml level-chip">{{ modeLabel(s) }}</mat-chip>
         }
       </h1>
 
-      @if (!s.imported && auth.isAdmin()) {
+      <!-- Par équipes : les tables sont tirées au sort à chaque manche, sous
+           la contrainte des coéquipiers ; pas de mouvement ni de niveau. -->
+      @if (!s.imported && !isTeam(s) && auth.isAdmin()) {
         <mat-card class="mode-card">
           <mat-card-content>
             <div class="mode-row">
@@ -95,6 +106,23 @@ import { RelaisReplace } from '../../shared/relais-replace';
       } @else {
       <mat-card class="steps">
         <mat-card-content>
+          @if (isTeam(s)) {
+          <div class="step">
+            <div class="step-num">1</div>
+            <div class="step-body">
+              <div class="step-title">Équipes</div>
+              <div class="step-help">
+                Former les équipes de {{ s.team_size }} joueurs qui se sont
+                associés, puis tirer au sort toutes les manches : deux
+                coéquipiers ne sont jamais à la même table. C'est aussi là
+                qu'on remplace un joueur absent.
+              </div>
+            </div>
+            <a mat-flat-button color="primary" [routerLink]="['/sub-tournaments', s.id, 'squads']">
+              <mat-icon>groups</mat-icon> Équipes
+            </a>
+          </div>
+          } @else {
           <div class="step">
             <div class="step-num">1</div>
             <div class="step-body">
@@ -109,6 +137,7 @@ import { RelaisReplace } from '../../shared/relais-replace';
               <mat-icon>how_to_reg</mat-icon> Joueurs
             </a>
           </div>
+          }
 
           <div class="step">
             <div class="step-num">2</div>
@@ -233,8 +262,15 @@ import { RelaisReplace } from '../../shared/relais-replace';
             <div class="step-body">
               <div class="step-title">Classement général du tournoi</div>
               <div class="step-help">
-                Cumul de toutes les manches validées. Il alimente le classement
-                du Challenge.
+                @if (isTeam(s)) {
+                  Classement des équipes (cumul de leurs joueurs) et classement
+                  individuel, sur toutes les manches validées.
+                } @else if (s.tournament_kind === 'single') {
+                  Cumul de toutes les manches validées.
+                } @else {
+                  Cumul de toutes les manches validées. Il alimente le classement
+                  du Challenge.
+                }
               </div>
             </div>
             <div class="step-actions">
@@ -250,7 +286,7 @@ import { RelaisReplace } from '../../shared/relais-replace';
       </mat-card>
       <!-- Retardataire à la place d'un Relais, y compris après la fin de la
            soirée et l'enregistrement du classement. -->
-      @if (auth.isAdmin() && rounds().length > 0) {
+      @if (auth.isAdmin() && rounds().length > 0 && !isTeam(s)) {
         <app-relais-replace class="relais-after-steps" [subTournamentId]="s.id" (changed)="loadRounds(s.id)" />
       }
       }
@@ -423,6 +459,10 @@ export class SubTournamentDetailPage implements OnInit {
     });
   }
 
+  isTeam(s: SubTournament): boolean {
+    return Number(s.team_size ?? 0) > 0;
+  }
+
   modeLabel(s: SubTournament): string {
     return s.placement_mode === 'level'
       ? 'tables par niveau'
@@ -519,7 +559,7 @@ export class SubTournamentDetailPage implements OnInit {
     const n = this.rounds().length + 1;
     if (n === 1) {
       // La manche 1 se crée depuis le tirage au sort (elle a besoin des équipes).
-      this.router.navigate(['/sub-tournaments', s.id, 'teams']);
+      this.router.navigate(['/sub-tournaments', s.id, this.isTeam(s) ? 'squads' : 'teams']);
       return;
     }
     if (!confirm(`Créer la manche ${n} et générer sa mise en place ?`)) return;

@@ -115,6 +115,27 @@ export interface Tournament {
   comite_code?: string | null;
   comite_name?: string | null;
   challenge_mode: 'place' | 'raw';
+  // Nature (migration 012) : Challenge, tournoi simple, tournoi par équipes.
+  kind?: TournamentKind;
+}
+
+export type TournamentKind = 'challenge' | 'single' | 'team';
+
+// Équipe d'un tournoi par équipes (migration 012).
+export interface Squad {
+  id: number;
+  squad_number: number;
+  name: string | null;
+  players: { player_id: number; name: string; firstname: string; licence: string | null }[];
+}
+
+export interface SquadRankingEntry {
+  squad_id: number;
+  squad_number: number;
+  name: string | null;
+  place: number;
+  total: number;
+  players: { player_id: number; name: string; firstname: string; total: number }[];
 }
 
 // Détail d'un joueur sur un tournoi du challenge (format Excel du club :
@@ -180,6 +201,10 @@ export interface SubTournament {
   rounds_planned?: number;
   // Comment les tables sont formées d'une manche à l'autre.
   placement_mode?: PlacementMode;
+  // Tournoi par équipes : 2 ou 4 joueurs par équipe ; null = individuel.
+  team_size?: number | null;
+  // Nature du tournoi parent (challenge / single / team).
+  tournament_kind?: TournamentKind;
 }
 
 // movement   : mouvement standard Libre par 4 (N fixe, S+1, E+2, O-2)

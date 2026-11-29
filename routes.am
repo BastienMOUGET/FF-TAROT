@@ -107,6 +107,11 @@ public class Routes {
         app.Get("/api/sub-tournaments/:subTournamentId/teams", ctx => ModTeams.ListBySubTournament(ctx, db))
         app.Post("/api/sub-tournaments/:subTournamentId/teams", ctx => ModTeams.Create(ctx, db))
         app.Post("/api/sub-tournaments/:subTournamentId/substitute", ctx => ModTeams.Substitute(ctx, db))
+        // Équipes des tournois par équipes (migration 012).
+        app.Get("/api/sub-tournaments/:subTournamentId/squads", ctx => ModSquads.ListBySubTournament(ctx, db))
+        app.Post("/api/sub-tournaments/:subTournamentId/squads", ctx => ModSquads.Create(ctx, db))
+        app.Get("/api/sub-tournaments/:subTournamentId/squad-ranking", ctx => ModSquads.Ranking(ctx, db))
+        app.Delete("/api/squads/:id", ctx => ModSquads.Remove(ctx, db))
         app.Delete("/api/sub-tournaments/:subTournamentId/players/:playerId", ctx => ModTeams.RemovePlacedPlayer(ctx, db))
         app.Get("/api/teams/:id", ctx => ModTeams.GetById(ctx, db))
         app.Delete("/api/teams/:id", ctx => ModTeams.Remove(ctx, db))

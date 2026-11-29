@@ -112,7 +112,11 @@ import { RelaisReplace } from '../../shared/relais-replace';
 
       <!-- Juste après le tirage : corriger le placement avant d'imprimer et
            de jouer (retardataire, erreur de pointage, retrait). -->
-      @if (auth.isAdmin() && r.round_number === 1 && scoresChecked() && !hasScores() && r.tables && r.tables.length > 0) {
+      <!-- Par équipes (teamMode) : places tirées sous contrainte des
+           coéquipiers, pas de correction manuelle ni de Relais remplaçable ;
+           un absent se remplace depuis la page des équipes. -->
+      @if (!modeChecked() || teamMode()) {
+      } @else if (auth.isAdmin() && r.round_number === 1 && scoresChecked() && !hasScores() && r.tables && r.tables.length > 0) {
         <app-placement-fix [round]="r" (changed)="refresh(r.id)" />
       } @else if (auth.isAdmin() && scoresChecked()) {
         <!-- Soirée commencée (ou manche suivante) : un retardataire peut
@@ -241,6 +245,8 @@ export class RoundDetailPage implements OnInit {
   loading = signal(true);
   busy = signal(false);
   round = signal<Round | null>(null);
+  teamMode = signal(false);
+  modeChecked = signal(false);
   // Manche suivante déjà générée (cas normal : toutes le sont au tirage au
   // sort) et présence de scores, qui interdit de refaire le tirage.
   nextRoundId = signal<number | null>(null);
@@ -270,6 +276,13 @@ export class RoundDetailPage implements OnInit {
       next: (r) => {
         this.round.set(r);
         this.loading.set(false);
+        this.api.subTournament(r.sub_tournament_id).subscribe({
+          next: (s) => {
+            this.teamMode.set(Number(s.team_size ?? 0) > 0);
+            this.modeChecked.set(true);
+          },
+          error: () => this.modeChecked.set(true),
+        });
         this.api.rounds(r.sub_tournament_id).subscribe((rounds) => {
           const next = rounds.find((x) => x.round_number === r.round_number + 1);
           this.nextRoundId.set(next ? next.id : null);

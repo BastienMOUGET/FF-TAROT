@@ -66,6 +66,52 @@ tout tient ; écran 1366 px : totaux toujours visibles (colonnes figées),
 56 px de défilement restant avec 7 noms sans date. Challenge daté à
 15 tournois inchangé. Tests unitaires des titres (18 cas).
 
+### Tournois simples et tournois par équipes
+
+Cahier des charges « Logiciel Tarot » (2026-11-29) : réorganiser le menu
+en **Challenges** (inchangé), **Tournois simples** (tournois uniques) et
+**Tournois par équipes** (équipes de 2 ou de 4, formées par les joueurs
+eux-mêmes, placement au hasard sans que deux coéquipiers se rencontrent,
+classement des équipes par cumul des scores de leurs joueurs). Choix du
+club : nouveau tirage à chaque manche, taille fixée par tournoi, tournois
+indépendants des Challenges, classement des équipes **et** individuel.
+
+**Une migration : `012_single_and_team_tournaments.sql`** — colonne
+`tournaments.kind` (`challenge` par défaut : tout l'existant reste un
+Challenge), `sub_tournaments.team_size`, tables `squads` et
+`squad_players`. Installation par-dessus la précédente, sans perte de
+données.
+
+- Menu : deux nouvelles entrées ; « Challenges » ne liste plus que les
+  Challenges. « Nouveau tournoi simple / par équipes » crée le tournoi et
+  sa soirée d'un coup et l'ouvre.
+- Tournoi simple : soirée identique à celle d'un Challenge (joueurs
+  présents, mouvements, classement), sans lien avec un Challenge.
+- Tournoi par équipes : page « Équipes » (cocher les joueurs associés, nom
+  facultatif), puis « Tirer au sort et générer les manches ». Serveur :
+  `Placement.GenerateTeamSeats` répartit les membres d'une équipe sur des
+  tables distinctes, places tirées au sort, Relais en Nord des tables de 3.
+  Refus expliqué s'il y a moins de tables que de joueurs par équipe. La
+  composition est figée dès qu'une manche existe ; un absent se remplace
+  sur la page « Équipes » (il prend sa place dans l'équipe et aux tables).
+- Classement : « Classement des équipes » au-dessus de l'individuel, à
+  l'écran et à l'impression (pas sur un classement arrêté à une manche).
+- Pas de correction manuelle du placement ni de Relais remplaçable en mode
+  équipes ; notice complétée.
+
+#### Vérifié
+
+Migration 012 par le chemin de l'installeur Windows : base neuve, base
+v3.0.40 peuplée (le Challenge reste un Challenge, sa soirée reste
+individuelle), rejeu ; `tests/migrations.sh` complété. API : plus de 500
+manches tirées (2×10, 2×14, 2×24, 4×16, 4×32 joueurs) sans coéquipiers à la
+même table, Relais en Nord ; 4×12 refusé ; total d'équipe = somme des
+joueurs, ex aequo ; composition verrouillée ; remplacement. Interface de
+bout en bout (31 contrôles : menu, création, équipes, tirage de 3 manches,
+classement, impression, remplacement, tournoi simple). Non-régression :
+13 pages sur 14 identiques au pixel à l'impression, la notice (nouveau
+paragraphe) seule différente.
+
 ---
 
 ## ✅ v3.0.40 — Consignes de position, doublons, placement corrigeable, Challenge lisible *(livré, 2026-11-25)*

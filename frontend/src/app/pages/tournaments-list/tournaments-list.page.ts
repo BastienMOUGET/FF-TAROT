@@ -139,7 +139,9 @@ export class TournamentsListPage implements OnInit {
 
   refresh(): void {
     this.loading.set(true);
-    this.api.tournaments().subscribe({
+    // Menu « Challenges » : les tournois simples et par équipes ont leur
+    // propre entrée de menu (migration 012).
+    this.api.tournaments('challenge').subscribe({
       next: (list) => {
         this.tournaments.set(list);
         this.loading.set(false);

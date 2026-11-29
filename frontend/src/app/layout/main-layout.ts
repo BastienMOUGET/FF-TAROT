@@ -54,6 +54,14 @@ import { RoundTimer } from './round-timer';
             <mat-icon matListItemIcon>emoji_events</mat-icon>
             <span matListItemTitle>Challenges</span>
           </a>
+          <a mat-list-item routerLink="/simples" routerLinkActive="active">
+            <mat-icon matListItemIcon>event</mat-icon>
+            <span matListItemTitle>Tournois simples</span>
+          </a>
+          <a mat-list-item routerLink="/equipes" routerLinkActive="active">
+            <mat-icon matListItemIcon>groups</mat-icon>
+            <span matListItemTitle>Tournois par équipes</span>
+          </a>
           <!-- Visible par tous : un utilisateur y consulte les joueurs, les
                clubs et les paramètres, sans rien pouvoir y changer. -->
           <a mat-list-item routerLink="/admin" routerLinkActive="active">

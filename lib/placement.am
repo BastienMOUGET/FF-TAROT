@@ -215,6 +215,100 @@ public class Placement {
         return out
     }
 
+    // Placement d'un tournoi PAR ÉQUIPES (migration 012), pour n'importe
+    // quelle manche : deux coéquipiers ne sont jamais à la même table.
+    // `pids[i]` appartient à l'équipe `squadOf[i]`. Les équipes sont prises
+    // dans un ordre tiré au sort ; chaque coéquipier va à une table
+    // différente, choisie parmi celles qui ont le plus de places libres (à
+    // égalité, au hasard) — ce choix garde les tables équilibrées et ne
+    // bloque jamais tant qu'une équipe compte au plus autant de joueurs
+    // qu'il y a de tables. Puis les places de chaque table sont tirées au
+    // sort ; les tables de 3 reçoivent un Relais en Nord.
+    public static List<SeatRow> GenerateTeamSeats(List<int> pids, List<int> squadOf, int fours, int threes, List<int> relaisIds) {
+        let seats: List<SeatRow> = new List<SeatRow>()
+        let nbTables: int = fours + threes
+        let cap: List<int> = new List<int>()
+        for t in 0..nbTables {
+            if (t < fours) { cap.Add(4) } else { cap.Add(3) }
+        }
+        // Équipes distinctes, dans l'ordre de première apparition.
+        let squadKeys: List<int> = new List<int>()
+        for i in 0..squadOf.Count() {
+            if (!Placement.InList(squadKeys, squadOf.Get(i))) { squadKeys.Add(squadOf.Get(i)) }
+        }
+        let kidx: List<int> = new List<int>()
+        for k in 0..squadKeys.Count() { kidx.Add(k) }
+        let squadOrder: List<int> = Placement.Shuffled(kidx)
+
+        let tableOfIdx: List<int> = new List<int>()   // parallèle à placedIdx
+        let placedIdx: List<int> = new List<int>()
+        for so in squadOrder {
+            let key: int = squadKeys.Get(so)
+            let members: List<int> = new List<int>()
+            for i in 0..pids.Count() { if (squadOf.Get(i) == key) { members.Add(i) } }
+            // Tables mélangées, puis on prend à chaque fois celle qui a le
+            // plus de places libres parmi celles pas encore prises par
+            // l'équipe (à égalité : la première du mélange).
+            let tidx: List<int> = new List<int>()
+            for t in 0..nbTables { tidx.Add(t) }
+            let tables: List<int> = Placement.Shuffled(tidx)
+            let chosen: List<int> = new List<int>()
+            for m in 0..members.Count() {
+                var best: int = -1
+                for t in tables {
+                    if (!Placement.InList(chosen, t) && cap.Get(t) > 0) {
+                        if (best < 0 || cap.Get(t) > cap.Get(best)) { best = t }
+                    }
+                }
+                if (best < 0) { return new List<SeatRow>() }
+                chosen.Add(best)
+                let c: int = cap.Get(best)
+                let nc: List<int> = new List<int>()
+                for t in 0..nbTables { if (t == best) { nc.Add(c - 1) } else { nc.Add(cap.Get(t)) } }
+                cap.Clear()
+                for x in nc { cap.Add(x) }
+            }
+            let morder: List<int> = Placement.Shuffled(members)
+            for m in 0..morder.Count() {
+                placedIdx.Add(morder.Get(m))
+                tableOfIdx.Add(chosen.Get(m))
+            }
+        }
+        // Places de chaque table, tirées au sort.
+        for t in 0..nbTables {
+            let atTable: List<int> = new List<int>()
+            for k in 0..placedIdx.Count() { if (tableOfIdx.Get(k) == t) { atTable.Add(placedIdx.Get(k)) } }
+            let pool: List<string> = new List<string>()
+            if (t < fours) { pool.Add("N") }
+            pool.Add("S")
+            pool.Add("E")
+            pool.Add("O")
+            let pidxs: List<int> = new List<int>()
+            for k in 0..pool.Count() { pidxs.Add(k) }
+            let porder: List<int> = Placement.Shuffled(pidxs)
+            for k in 0..atTable.Count() {
+                let row: SeatRow = new SeatRow()
+                row.TableNumber = t + 1
+                row.Seat = pool.Get(porder.Get(k))
+                row.PlayerId = pids.Get(atTable.Get(k))
+                row.TeamId = 0
+                seats.Add(row)
+            }
+            if (t >= fours) {
+                let ri: int = t - fours
+                if (ri < relaisIds.Count()) {
+                    let rr: SeatRow = new SeatRow()
+                    rr.TableNumber = t + 1
+                    rr.Seat = "N"
+                    rr.PlayerId = relaisIds.Get(ri)
+                    rr.TeamId = 0
+                    seats.Add(rr)
+                }
+            }
+        }
+        return seats
+    }
+
     // Consigne de position d'un joueur (team_players.orientation) : "N",
     // "S", "E", "O", "not_north", ou "" (aléatoire / inconnue).
     static string PrefOf(int playerId, List<int> prefIds, List<string> prefVals) {

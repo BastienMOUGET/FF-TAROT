@@ -1,0 +1,224 @@
+namespace App
+
+import Amalgame.Web
+import Amalgame.Json
+
+// Module squads — équipes des tournois par équipes (migration 012).
+// Une équipe réunit 2 ou 4 joueurs (taille fixée par le tournoi,
+// sub_tournaments.team_size) qui se sont associés eux-mêmes. Au placement,
+// deux coéquipiers ne sont jamais à la même table (Placement.GenerateTeamSeats)
+// ; le classement des équipes cumule les scores de leurs joueurs.
+public class ModSquads {
+
+    // Taille d'équipe du tournoi, 0 si ce n'est pas un tournoi par équipes.
+    static int TeamSize(Db db, string subId) {
+        let rows: List<List<string>> = db.Rows("SELECT COALESCE(team_size, 0) FROM sub_tournaments WHERE id = ?", Db.P1(subId))
+        if (rows.Count() == 0) { return -1 }
+        let r0: List<string> = rows.Get(0)
+        return Db.CellInt(r0.Get(0))
+    }
+
+    static int RoundCount(Db db, string subId) {
+        let rows: List<List<string>> = db.Rows("SELECT COUNT(*) FROM rounds WHERE sub_tournament_id = ?", Db.P1(subId))
+        let r0: List<string> = rows.Get(0)
+        return Db.CellInt(r0.Get(0))
+    }
+
+    static JsonValue PlayersJson(Db db, string squadId) {
+        let rows: List<List<string>> = db.Rows(
+            "SELECT p.id, p.name, p.firstname, p.licence FROM squad_players sp JOIN players p ON p.id = sp.player_id WHERE sp.squad_id = ? ORDER BY sp.id ASC",
+            Db.P1(squadId))
+        let arr: JsonValue = J.Arr()
+        for i in 0..rows.Count() {
+            let r: List<string> = rows.Get(i)
+            let o: JsonValue = J.Obj()
+            o.AppendEntry("player_id", J.CellInt(r.Get(0)))
+            o.AppendEntry("name", J.CellStr(r.Get(1)))
+            o.AppendEntry("firstname", J.CellStr(r.Get(2)))
+            o.AppendEntry("licence", J.CellStrN(r.Get(3)))
+            arr.AppendItem(o)
+        }
+        return arr
+    }
+
+    // GET /api/sub-tournaments/:subTournamentId/squads
+    public static HttpResponse ListBySubTournament(WebContext ctx, Db db) {
+        let subId: string = ctx.Param("subTournamentId")
+        let rows: List<List<string>> = db.Rows(
+            "SELECT id, squad_number, name FROM squads WHERE sub_tournament_id = ? ORDER BY squad_number ASC",
+            Db.P1(subId))
+        let arr: JsonValue = J.Arr()
+        for i in 0..rows.Count() {
+            let r: List<string> = rows.Get(i)
+            let o: JsonValue = J.Obj()
+            o.AppendEntry("id", J.CellInt(r.Get(0)))
+            o.AppendEntry("squad_number", J.CellInt(r.Get(1)))
+            o.AppendEntry("name", J.CellStrN(r.Get(2)))
+            o.AppendEntry("players", ModSquads.PlayersJson(db, r.Get(0)))
+            arr.AppendItem(o)
+        }
+        return J.Ok(arr)
+    }
+
+    // POST /api/sub-tournaments/:subTournamentId/squads (admin)
+    // Corps : { "name": "…" (facultatif), "players": [id, id, …] }
+    public static HttpResponse Create(WebContext ctx, Db db) {
+        let rc: int = Auth.CheckRole(ctx, "admin")
+        if (rc == 401) { return HttpErr.Unauthorized() }
+        if (rc == 403) { return HttpErr.Forbidden() }
+
+        let subId: string = ctx.Param("subTournamentId")
+        let size: int = ModSquads.TeamSize(db, subId)
+        if (size < 0) { return HttpErr.NotFound() }
+        if (size == 0) { return HttpErr.BadRequest("Ce tournoi n'est pas un tournoi par équipes") }
+        if (ModSquads.RoundCount(db, subId) > 0) {
+            return HttpErr.BadRequest("Le placement est déjà fait : supprimez les manches pour recomposer les équipes.")
+        }
+
+        let pr: JsonResult = Json.Parse(ctx.Body)
+        if (!pr.Ok) { return HttpErr.BadRequest("JSON invalide") }
+        let b: JsonValue = pr.Value
+        let playersV: JsonValue = b.Get("players")
+        if (!playersV.IsArray()) { return HttpErr.BadRequest("players doit être un tableau") }
+        if (playersV.Length() != size) {
+            return HttpErr.BadRequest("Une équipe de ce tournoi compte exactement " + String.FromInt(size) + " joueurs")
+        }
+        let ids: List<string> = new List<string>()
+        for i in 0..playersV.Length() {
+            let v: JsonValue = playersV.At(i)
+            if (!v.IsInt()) { return HttpErr.BadRequest("Identifiant de joueur attendu") }
+            let pid: string = String.FromInt(v.AsInt())
+            for x in ids { if (x == pid) { return HttpErr.BadRequest("Un joueur est choisi deux fois dans l'équipe") } }
+            let pr0: List<List<string>> = db.Rows("SELECT name, firstname, is_relais FROM players WHERE id = ?", Db.P1(pid))
+            if (pr0.Count() == 0) { return HttpErr.BadRequest("Joueur introuvable") }
+            let p0: List<string> = pr0.Get(0)
+            if (Db.CellBool(p0.Get(2))) { return HttpErr.BadRequest("Un Relais ne fait partie d'aucune équipe") }
+            let dup: List<List<string>> = db.Rows(
+                "SELECT s.squad_number FROM squad_players sp JOIN squads s ON s.id = sp.squad_id WHERE s.sub_tournament_id = ? AND sp.player_id = ?",
+                Db.P2(subId, pid))
+            if (dup.Count() > 0) {
+                let d0: List<string> = dup.Get(0)
+                return HttpErr.BadRequest(p0.Get(0) + " " + p0.Get(1) + " fait déjà partie de l'équipe n°" + d0.Get(0))
+            }
+            ids.Add(pid)
+        }
+
+        db.Begin()
+        let numRows: List<List<string>> = db.Rows("SELECT COALESCE(MAX(squad_number), 0) + 1 FROM squads WHERE sub_tournament_id = ?", Db.P1(subId))
+        let n0: List<string> = numRows.Get(0)
+        let num: string = n0.Get(0)
+        var name: string = ""
+        if (Fld.HasStr(b, "name")) { name = String.Trim(Fld.Str(b, "name")) }
+        if (String.Length(name) == 0) { name = "Équipe " + num }
+        let okS: bool = db.Exec("INSERT INTO squads (sub_tournament_id, squad_number, name) VALUES (?, ?, ?)", Db.P3(subId, num, name))
+        if (!okS) { db.Rollback() return HttpErr.FromDb(db.LastError()) }
+        let squadId: string = String.FromInt(db.LastInsertId())
+        for pid in ids {
+            let okP: bool = db.Exec("INSERT INTO squad_players (squad_id, player_id) VALUES (?, ?)", Db.P2(squadId, pid))
+            if (!okP) { db.Rollback() return HttpErr.FromDb(db.LastError()) }
+        }
+        db.Commit()
+
+        let o: JsonValue = J.Obj()
+        o.AppendEntry("id", J.CellInt(squadId))
+        o.AppendEntry("squad_number", J.CellInt(num))
+        o.AppendEntry("name", J.Str(name))
+        o.AppendEntry("players", ModSquads.PlayersJson(db, squadId))
+        let resp: HttpResponse = J.Ok(o)
+        return resp.Status(201)
+    }
+
+    // DELETE /api/squads/:id (admin) — seulement avant le placement.
+    public static HttpResponse Remove(WebContext ctx, Db db) {
+        let rc: int = Auth.CheckRole(ctx, "admin")
+        if (rc == 401) { return HttpErr.Unauthorized() }
+        if (rc == 403) { return HttpErr.Forbidden() }
+        let id: string = ctx.Param("id")
+        let rows: List<List<string>> = db.Rows("SELECT sub_tournament_id FROM squads WHERE id = ?", Db.P1(id))
+        if (rows.Count() == 0) { return HttpErr.NotFound() }
+        let r0: List<string> = rows.Get(0)
+        if (ModSquads.RoundCount(db, r0.Get(0)) > 0) {
+            return HttpErr.BadRequest("Le placement est déjà fait : supprimez les manches pour recomposer les équipes.")
+        }
+        let ok: bool = db.Exec("DELETE FROM squads WHERE id = ?", Db.P1(id))
+        if (!ok) { return HttpErr.FromDb(db.LastError()) }
+        let o: JsonValue = J.Obj()
+        o.AppendEntry("removed", J.Bool(true))
+        return J.Ok(o)
+    }
+
+    // GET /api/sub-tournaments/:subTournamentId/squad-ranking
+    // Classement des équipes : cumul des scores (tables validées, coef de
+    // manche compris) de leurs joueurs, par ordre décroissant ; ex aequo à
+    // la même place.
+    public static HttpResponse Ranking(WebContext ctx, Db db) {
+        let subId: string = ctx.Param("subTournamentId")
+        let rows: List<List<string>> = db.Rows(
+            "SELECT s.id, s.squad_number, s.name, p.id, p.name, p.firstname, " +
+            "COALESCE((SELECT SUM(CASE st.seat WHEN 'N' THEN tr.score_n WHEN 'S' THEN tr.score_s WHEN 'E' THEN tr.score_e ELSE tr.score_o END * r.coef) " +
+            "FROM seats st JOIN rounds r ON r.id = st.round_id JOIN table_results tr ON tr.round_id = st.round_id AND tr.table_number = st.table_number AND tr.validated = TRUE " +
+            "WHERE r.sub_tournament_id = s.sub_tournament_id AND st.player_id = p.id), 0) AS total " +
+            "FROM squads s JOIN squad_players sp ON sp.squad_id = s.id JOIN players p ON p.id = sp.player_id " +
+            "WHERE s.sub_tournament_id = ? ORDER BY s.squad_number ASC, sp.id ASC",
+            Db.P1(subId))
+        // Regroupement par équipe (lignes triées par équipe).
+        let squadIds: List<string> = new List<string>()
+        let squadTotals: List<float> = new List<float>()
+        let squadObjs: List<JsonValue> = new List<JsonValue>()
+        let squadPlayers: List<JsonValue> = new List<JsonValue>()
+        var cur: string = ""
+        for i in 0..rows.Count() {
+            let r: List<string> = rows.Get(i)
+            if (r.Get(0) != cur) {
+                cur = r.Get(0)
+                let o: JsonValue = J.Obj()
+                o.AppendEntry("squad_id", J.CellInt(r.Get(0)))
+                o.AppendEntry("squad_number", J.CellInt(r.Get(1)))
+                o.AppendEntry("name", J.CellStrN(r.Get(2)))
+                squadIds.Add(cur)
+                squadTotals.Add(0.0)
+                squadObjs.Add(o)
+                squadPlayers.Add(J.Arr())
+            }
+            let k: int = squadIds.Count() - 1
+            let t: float = Db.CellFloat(r.Get(6))
+            let prev: float = squadTotals.Get(k)
+            squadTotals.RemoveAt(k)
+            squadTotals.Add(prev + t)
+            let po: JsonValue = J.Obj()
+            po.AppendEntry("player_id", J.CellInt(r.Get(3)))
+            po.AppendEntry("name", J.CellStr(r.Get(4)))
+            po.AppendEntry("firstname", J.CellStr(r.Get(5)))
+            po.AppendEntry("total", J.Float(t))
+            let pa: JsonValue = squadPlayers.Get(k)
+            pa.AppendItem(po)
+        }
+        // Tri décroissant par total (sélection : peu d'équipes).
+        let order: List<int> = new List<int>()
+        let remaining: List<int> = new List<int>()
+        for i in 0..squadIds.Count() { remaining.Add(i) }
+        while (remaining.Count() > 0) {
+            var bj: int = 0
+            for j in 0..remaining.Count() {
+                if (squadTotals.Get(remaining.Get(j)) > squadTotals.Get(remaining.Get(bj))) { bj = j }
+            }
+            order.Add(remaining.Get(bj))
+            remaining.RemoveAt(bj)
+        }
+        let arr: JsonValue = J.Arr()
+        var place: int = 0
+        var prevTotal: float = 0.0
+        for k in 0..order.Count() {
+            let i: int = order.Get(k)
+            let tot: float = squadTotals.Get(i)
+            if (k == 0 || tot < prevTotal) { place = k + 1 }
+            prevTotal = tot
+            let o: JsonValue = squadObjs.Get(i)
+            o.AppendEntry("place", J.Int(place))
+            o.AppendEntry("total", J.Float(tot))
+            o.AppendEntry("players", squadPlayers.Get(i))
+            arr.AppendItem(o)
+        }
+        return J.Ok(arr)
+    }
+}

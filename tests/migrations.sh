@@ -95,6 +95,10 @@ check "clé unique (tables, position)" "$(R mt_fresh -e "SELECT COUNT(*) FROM in
 check "libellé du mouvement de base" "$(R mt_fresh -e 'SELECT label FROM movement_patterns WHERE table_count = 0 AND position = 0')" "Mouvement de base (N fixe, S+1, E+2, O-2)"
 # 011 : consigne de position du tirage (team_players.orientation).
 check "colonne team_players.orientation" "$(R mt_fresh -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='mt_fresh' AND table_name='team_players' AND column_name='orientation'")" 1
+# 012 : tournois simples et par équipes.
+check "colonne tournaments.kind" "$(R mt_fresh -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='mt_fresh' AND table_name='tournaments' AND column_name='kind'")" 1
+check "colonne sub_tournaments.team_size" "$(R mt_fresh -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='mt_fresh' AND table_name='sub_tournaments' AND column_name='team_size'")" 1
+check "tables squads et squad_players" "$(R mt_fresh -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='mt_fresh' AND table_name IN ('squads','squad_players')")" 2
 
 # ---------------------------------------------------------------- 2. rejeu
 step "2. Rejeu : rien ne doit être réappliqué"
@@ -130,6 +134,8 @@ check "DUPONT toujours là" \
     "$(R mt_club -e "SELECT COUNT(*) FROM players WHERE name='DUPONT'")" 1
 check "le challenge est conservé" \
     "$(R mt_club -e "SELECT COUNT(*) FROM tournaments WHERE code='C-4T2026'")" 1
+check "il reste un Challenge (012 : kind = challenge)" \
+    "$(R mt_club -e "SELECT kind FROM tournaments WHERE code='C-4T2026'")" challenge
 # La requête réelle du back : son échec vide la liste des joueurs.
 check "SELECT du back exploitable (p.club_member, p.is_relais)" \
     "$(R mt_club -e 'SELECT COUNT(*) FROM players p WHERE p.is_relais = FALSE AND p.club_member = 0')" "$AV_P"

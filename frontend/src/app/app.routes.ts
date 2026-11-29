@@ -23,6 +23,23 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'simples',
+        data: { kind: 'single' },
+        loadComponent: () =>
+          import('./pages/events/events-list.page').then((m) => m.EventsListPage),
+      },
+      {
+        path: 'equipes',
+        data: { kind: 'team' },
+        loadComponent: () =>
+          import('./pages/events/events-list.page').then((m) => m.EventsListPage),
+      },
+      {
+        path: 'sub-tournaments/:id/squads',
+        loadComponent: () =>
+          import('./pages/squads/squads.page').then((m) => m.SquadsPage),
+      },
+      {
         path: 'tournaments/:id',
         loadComponent: () =>
           import('./pages/tournament-detail/tournament-detail.page').then(

@@ -230,6 +230,27 @@ import { environment } from '../../../environments/environment';
           challenge.
         </p>
 
+        <h2>Tournois simples et tournois par équipes</h2>
+        <p>
+          Le menu de gauche a trois entrées. <strong>Challenges</strong> ne
+          change pas. <strong>Tournois simples</strong> sert à un tournoi
+          unique, qui n'entre dans aucun Challenge : « Nouveau tournoi simple »
+          crée le tournoi et sa soirée d'un coup, la suite se déroule comme
+          d'habitude (joueurs présents, impressions, manches, classement).
+        </p>
+        <p>
+          <strong>Tournois par équipes</strong> : à la création, on choisit des
+          équipes de 2 ou de 4 joueurs. Sur la page « Équipes », on coche les
+          joueurs qui se sont associés et on crée chaque équipe (le nom est
+          facultatif). Le bouton « Tirer au sort et générer les manches » place
+          ensuite les joueurs au hasard à chaque manche, sans que deux
+          coéquipiers soient jamais à la même table (il faut donc au moins
+          autant de tables que de joueurs par équipe). Le classement montre
+          d'abord les équipes, par cumul des scores de leurs joueurs, puis le
+          classement individuel. Une fois le tirage fait, la composition est
+          figée ; un joueur absent se remplace sur la page « Équipes ».
+        </p>
+
         <h2>Questions courantes</h2>
         <dl>
           <dt>Imprimer en PDF ?</dt>

@@ -7,7 +7,7 @@ import Amalgame.Json
 public class ModTournaments {
 
     static string SELECT_BASE() {
-        return "SELECT t.id, t.code, t.name, t.date, t.type, t.status, t.current_round, t.coef_default, t.club_id, t.comite_id, t.created_at, cl.code AS club_code, cl.name AS club_name, co.code AS comite_code, co.name AS comite_name, t.challenge_mode FROM tournaments t LEFT JOIN clubs cl ON cl.id = t.club_id LEFT JOIN comites co ON co.id = t.comite_id"
+        return "SELECT t.id, t.code, t.name, t.date, t.type, t.status, t.current_round, t.coef_default, t.club_id, t.comite_id, t.created_at, cl.code AS club_code, cl.name AS club_name, co.code AS comite_code, co.name AS comite_name, t.challenge_mode, t.kind FROM tournaments t LEFT JOIN clubs cl ON cl.id = t.club_id LEFT JOIN comites co ON co.id = t.comite_id"
     }
 
     public static JsonValue Row(List<string> r) {
@@ -28,6 +28,7 @@ public class ModTournaments {
         o.AppendEntry("comite_code", J.CellStrN(r.Get(13)))
         o.AppendEntry("comite_name", J.CellStrN(r.Get(14)))
         o.AppendEntry("challenge_mode", J.CellStr(r.Get(15)))
+        o.AppendEntry("kind", J.CellStr(r.Get(16)))
         return o
     }
 
@@ -42,6 +43,9 @@ public class ModTournaments {
         if (String.Length(ty) > 0) { conds.Add("t.type = ?") params.Add(ty) }
         if (String.Length(cl) > 0) { conds.Add("t.club_id = ?") params.Add(cl) }
         if (String.Length(co) > 0) { conds.Add("t.comite_id = ?") params.Add(co) }
+        // Nature (migration 012) : challenge, single (tournoi simple) ou team.
+        let kd: string = ctx.QueryParam("kind")
+        if (String.Length(kd) > 0) { conds.Add("t.kind = ?") params.Add(kd) }
 
         var sql: string = ModTournaments.SELECT_BASE()
         if (conds.Count() > 0) { sql = sql + " WHERE " + String.Join(conds, " AND ") }
@@ -81,6 +85,13 @@ public class ModTournaments {
         if (Fld.HasInt(b, "club_id")) { ins.Set("club_id", Fld.IntStr(b, "club_id")) } else { ins.SetNull("club_id") }
         if (Fld.HasInt(b, "comite_id")) { ins.Set("comite_id", Fld.IntStr(b, "comite_id")) } else { ins.SetNull("comite_id") }
         if (Fld.HasStr(b, "challenge_mode")) { ins.Set("challenge_mode", Fld.Str(b, "challenge_mode")) } else { ins.Set("challenge_mode", "place") }
+        // Nature, fixée à la création (jamais modifiée ensuite).
+        var kind: string = "challenge"
+        if (Fld.HasStr(b, "kind")) {
+            let k: string = Fld.Str(b, "kind")
+            if (k == "single" || k == "team") { kind = k }
+        }
+        ins.Set("kind", kind)
     }
 
     public static HttpResponse Create(WebContext ctx, Db db) {
