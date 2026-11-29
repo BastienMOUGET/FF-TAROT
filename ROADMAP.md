@@ -7,6 +7,23 @@
 
 ---
 
+## 🚧 Prochaine version *(en test, non livrée)*
+
+### « Créer l'équipe » aussi en haut de la liste des joueurs
+
+Retour du 2026-11-29 sur la v3.0.41 (testée avec succès sur la base du
+club) : sur la page « Équipes », le bouton « Créer l'équipe » n'était
+qu'en bas de la liste des joueurs. Il est dupliqué en haut, à côté de
+« Nouveau joueur », avec le compteur de joueurs cochés (« 1 / 2 ») ; le
+bouton du bas, avec le nom facultatif, reste en place. Pas de migration.
+
+#### Vérifié
+
+Parcours complet des tournois par équipes rejoué, équipes créées par le
+bouton du haut (actif seulement quand le bon nombre de joueurs est coché).
+
+---
+
 ## ✅ v3.0.41 — Retardataire à la place d'un Relais, Challenge lisible, tournois simples et par équipes *(livré, 2026-11-29)*
 
 Retours sur la v3.0.40 et cahier des charges « Logiciel Tarot ». **Une migration : `012_single_and_team_tournaments.sql`.**

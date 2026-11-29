@@ -110,6 +110,12 @@ function decompose(n: number): [number, number] | null {
                 <mat-icon matSuffix>search</mat-icon>
               </mat-form-field>
               <button mat-stroked-button (click)="newPlayer()"><mat-icon>person_add</mat-icon> Nouveau joueur</button>
+              <!-- Doublon du bouton du bas : pas besoin de descendre sous la
+                   liste des joueurs pour valider l'équipe. -->
+              <span class="count">{{ selection().size }} / {{ size() }}</span>
+              <button mat-flat-button color="primary" class="create-top" [disabled]="selection().size !== size() || saving()" (click)="createSquad()">
+                <mat-icon>group_add</mat-icon> Créer l'équipe
+              </button>
             </div>
             <div class="players">
               @for (p of filtered(); track p.id) {
