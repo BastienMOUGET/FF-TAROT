@@ -7,7 +7,14 @@
 
 ---
 
-## 🚧 Prochaine version *(en test, non livrée)*
+## ✅ v3.0.43 — Saisie des résultats sur téléphone, calculateur de donne *(livré, 2026-12-06)*
+
+**Une migration : `015_table_entry_from_phone.sql`.** Installation
+par-dessus la précédente, sans perte de données. Migration écrite pour
+MariaDB : à reprendre lors du passage à SQL Server (chantier de Bastien).
+
+À venir : marqueur de tarot autonome (sans PABB90), à publier sur le
+GitHub de Bastien (avec son accord) et sur le futur site du club.
 
 ### Saisie des résultats d'une table sur téléphone (étape 1)
 
