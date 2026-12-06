@@ -129,6 +129,13 @@ public class Routes {
         app.Put("/api/rounds/:roundId/tables/:tableNumber/codifs", ctx => ModScoring.SetCodifs(ctx, db))
         app.Post("/api/rounds/:roundId/tables/:tableNumber/validate", ctx => ModScoring.Validate(ctx, db))
         app.Post("/api/rounds/:roundId/tables/:tableNumber/unvalidate", ctx => ModScoring.Unvalidate(ctx, db))
+        app.Post("/api/rounds/:roundId/tables/:tableNumber/reopen-entry", ctx => ModScoring.ReopenEntry(ctx, db))
+        // Saisie d'une table sur téléphone (migration 015) : accès par le code
+        // du QR code de la feuille de marque, sans compte.
+        app.Get("/api/rounds/:roundId/table-links", ctx => ModTableEntry.Links(ctx, db))
+        app.Get("/api/table-entry/:roundId/:tableNumber/:token", ctx => ModTableEntry.Get(ctx, db))
+        app.Put("/api/table-entry/:roundId/:tableNumber/:token/hands", ctx => ModTableEntry.SaveHands(ctx, db))
+        app.Post("/api/table-entry/:roundId/:tableNumber/:token/submit", ctx => ModTableEntry.Submit(ctx, db))
         app.Delete("/api/rounds/:roundId/tables/:tableNumber", ctx => ModScoring.RemoveTable(ctx, db))
         app.Post("/api/rounds/:roundId/tables/:tableNumber/hands", ctx => ModScoring.AddHand(ctx, db))
         app.Put("/api/hands/:id", ctx => ModScoring.UpdateHand(ctx, db))

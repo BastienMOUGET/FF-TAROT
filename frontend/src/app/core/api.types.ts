@@ -209,6 +209,8 @@ export interface Settings {
   pcn_enabled?: string | null;
   season_start_month?: string | null;
   barcode_enabled?: string | null;
+  phone_entry_enabled?: string | null;
+  phone_base_url?: string | null;
   [key: string]: string | null | undefined;
 }
 
@@ -312,7 +314,31 @@ export interface TableResult {
   codif_o: string | null;
   validated: 0 | 1 | boolean;
   validated_at: string | null;
+  // Résultat proposé par la table depuis un téléphone (migration 015) :
+  // en attente de confirmation au PC tant que validated est faux.
+  submitted_at?: string | null;
   hands: Hand[];
+}
+
+// Saisie d'une table sur téléphone (migration 015).
+export type TableEntryStatus = 'open' | 'submitted' | 'validated';
+export interface TableEntryHand {
+  hand_number: number;
+  taker_seat: Seat | null;
+  score_n: number;
+  score_s: number;
+  score_e: number;
+  score_o: number;
+}
+export interface TableEntry {
+  round_id: number;
+  round_number: number;
+  sub_label: string;
+  tournament_name: string;
+  table_number: number;
+  seats: { seat: Seat; name: string; firstname: string; is_relais: boolean }[];
+  status: TableEntryStatus;
+  hands: TableEntryHand[];
 }
 
 export interface RankingEntry {

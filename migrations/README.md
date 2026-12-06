@@ -71,6 +71,7 @@ par tous les installeurs du projet.
 | `012_single_and_team_tournaments.sql` | `tournaments.kind` (challenge / single / team, `challenge` par défaut pour l'existant), `sub_tournaments.team_size` (2 ou 4), tables `squads` et `squad_players` (équipes des tournois par équipes) |
 | `013_pcn_option_and_user_club.sql` | paramètres globaux `pcn_enabled` (option « Calcul des PCN », `1` si un tournoi a déjà un indice PCN, sinon `0`) et `default_club_id` (club utilisateur, repris du club le plus présent s'il n'était pas réglé) ; aucune donnée modifiée |
 | `014_membership_seasons_and_challenge_closing.sql` | table `player_memberships` (adhésion d'un joueur par saison, désignée par son année de début), paramètre `season_start_month` (9 = septembre par défaut), adhérents actuels rattachés à la saison en cours ; colonne `tournaments.closed_at` (clôture d'un Challenge) |
+| `015_table_entry_from_phone.sql` | colonne `table_results.submitted_at` : résultat proposé par la table depuis un téléphone, en attente de confirmation au PC |
 
 ### Interdit dans une migration
 

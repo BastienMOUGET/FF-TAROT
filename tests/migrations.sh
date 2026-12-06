@@ -106,6 +106,8 @@ check "base neuve : pas de club utilisateur imposé (013)" "$(R mt_fresh -e "SEL
 check "table player_memberships (014)" "$(R mt_fresh -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='mt_fresh' AND table_name='player_memberships'")" 1
 check "début de saison d'adhésion : septembre (014)" "$(R mt_fresh -e "SELECT param_value FROM parameters WHERE scope='global' AND param_key='season_start_month'")" 9
 check "colonne tournaments.closed_at (014)" "$(R mt_fresh -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='mt_fresh' AND table_name='tournaments' AND column_name='closed_at'")" 1
+# 015 : résultat proposé par la table depuis un téléphone.
+check "colonne table_results.submitted_at (015)" "$(R mt_fresh -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='mt_fresh' AND table_name='table_results' AND column_name='submitted_at'")" 1
 
 # ---------------------------------------------------------------- 2. rejeu
 step "2. Rejeu : rien ne doit être réappliqué"

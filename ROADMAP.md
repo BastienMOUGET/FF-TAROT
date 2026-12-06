@@ -7,6 +7,65 @@
 
 ---
 
+## 🚧 Prochaine version *(en test, non livrée)*
+
+### Saisie des résultats d'une table sur téléphone (étape 1)
+
+Demande du 2026-12-06 : saisir à la table, sur un téléphone Android ou
+iPhone, les résultats de toutes les donnes d'une manche, calculer les
+points de N, S, E et O, et transmettre au PC. Choix du club : application
+web (pas de store), un seul téléphone par table (pas forcément le Nord),
+feuille papier maintenue, la table valide son résultat et l'organisateur
+le confirme au PC. Pas de Wi-Fi dans la salle : routeur de voyage ou point
+d'accès du PC.
+
+**Une migration : `015_table_entry_from_phone.sql`** (colonne
+`table_results.submitted_at`). Installation par-dessus la précédente, sans
+perte de données.
+
+- Option « Saisie des résultats sur téléphone » (Administration ›
+  Paramètres, désactivée par défaut), avec l'adresse du PC vue des
+  téléphones (par défaut celle du point d'accès mobile de Windows,
+  192.168.137.1) et un QR code de test.
+- QR code sur chaque feuille de marque : adresse `/t/<manche>/<table>/<code>`,
+  code = signature HMAC de la manche et de la table (aucun compte, accès à
+  cette seule table). Bibliothèque `qrcode-generator` (MIT), QR dessiné
+  dans le navigateur.
+- Page du téléphone : preneur, « Fait » / « Chuté », résultat de la donne ;
+  points des quatre positions et totaux ; enregistrement au fil de l'eau
+  (état complet renvoyé : pas de doublon) ; sans réseau, saisie gardée sur
+  le téléphone et renvoyée au retour du réseau ; « Valider la table » →
+  résultat proposé, plus modifiable au téléphone.
+- PC : table « à confirmer » (icône de téléphone) sur la page de la manche ;
+  bandeau sur la saisie de la table, « Renvoyer à la table » ou « Valider le
+  résultat de la table ». Seul le résultat validé compte au classement
+  (comportement inchangé).
+- Installeur : règle du pare-feu Windows « PABB90 » pour `server.exe`,
+  retirée à la désinstallation.
+- Avec le QR code, une feuille de marque imprimée tient 8 donnes (9 sans).
+- Notice : réseau sans Wi-Fi dans la salle, piège du Wi-Fi « invités »
+  (appareils isolés).
+
+#### Vérifié
+
+Migration 015 par le chemin de l'installeur Windows ; `tests/migrations.sh`
+complété. API : 16 contrôles (codes refusés, mauvaise table, somme non
+nulle, renvoi sans doublon, proposition, renvoi à la table, confirmation).
+Interface au format iPhone : QR code des feuilles, saisie, totaux, coupure
+du réseau puis reprise automatique, page rechargée, validation, table « à
+confirmer » au PC, renvoi, confirmation vue par le téléphone. Feuilles de
+marque mesurées à l'impression avec QR code (6 et 8 donnes). Section
+`[Run]` de l'installeur compilée par ISCC. Essai réel par l'utilisateur le 2026-12-06 : téléphone
+Android connecté au point d'accès mobile du PC (192.168.137.1), saisie,
+validation par la table et confirmation au PC concluantes. Premier essai
+sur le Wi-Fi invités de la box : échec attendu (appareils isolés).
+
+À faire (étapes suivantes) : calcul complet d'une donne en option
+(contrat, bouts, points, petit au bout, poignées, chelem), sur barème à
+valider avec le club.
+
+---
+
 ## ✅ v3.0.42 — PCN en option, club unique, adhésions par saison, lecteur de cartes, clôture d'un Challenge *(livré, 2026-12-06)*
 
 Logiciel distribué gratuitement, pour des clubs affiliés ou non à la FFT.

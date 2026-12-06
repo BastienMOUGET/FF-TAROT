@@ -52,10 +52,13 @@ import { RelaisReplace } from '../../shared/relais-replace';
               [routerLink]="['/rounds', r.id, 'tables', t.table_number]"
               [class.done]="tableState().get(t.table_number) === 'done'"
               [class.started]="tableState().get(t.table_number) === 'started'"
-              [title]="tableState().get(t.table_number) === 'done' ? 'Table validée' : tableState().get(t.table_number) === 'started' ? 'Saisie commencée' : 'À saisir'"
+              [class.proposed]="tableState().get(t.table_number) === 'proposed'"
+              [title]="tableState().get(t.table_number) === 'done' ? 'Table validée' : tableState().get(t.table_number) === 'proposed' ? 'Résultat envoyé par la table depuis un téléphone : à confirmer' : tableState().get(t.table_number) === 'started' ? 'Saisie commencée' : 'À saisir'"
             >
               @if (tableState().get(t.table_number) === 'done') {
                 <mat-icon>check</mat-icon>
+              } @else if (tableState().get(t.table_number) === 'proposed') {
+                <mat-icon>smartphone</mat-icon>
               } @else if (tableState().get(t.table_number) === 'started') {
                 <mat-icon>edit</mat-icon>
               }
@@ -63,6 +66,9 @@ import { RelaisReplace } from '../../shared/relais-replace';
             </a>
           }
           <span class="tables-count">{{ doneCount() }}/{{ r.tables.length }} validée{{ doneCount() > 1 ? 's' : '' }}</span>
+          @if (proposedCount() > 0) {
+            <span class="tables-count proposed-count">· {{ proposedCount() }} à confirmer</span>
+          }
         </nav>
       }
       <div class="actions">
@@ -220,6 +226,8 @@ import { RelaisReplace } from '../../shared/relais-replace';
     .tab mat-icon { font-size: 16px; width: 16px; height: 16px; }
     .tab.done { background: #e8f5e9; border-color: #2e7d32; color: #1b5e20; font-weight: 700; }
     .tab.started { background: #fff3e0; border-color: #ef6c00; color: #8a4b00; font-weight: 600; }
+    .tab.proposed { background: #e3f2fd; border-color: #1565c0; color: #0d47a1; font-weight: 700; }
+    .proposed-count { color: #0d47a1; font-weight: 600; }
     .tables-count { margin-left: 6px; color: #5b6478; font-size: 0.85em; }
     .consigne {
       display: inline-flex; align-items: center; gap: 2px;
@@ -255,8 +263,11 @@ export class RoundDetailPage implements OnInit {
   // de correction sur une manche déjà jouée.
   scoresChecked = signal(false);
   // État de saisie de chaque table : validée, commencée, ou rien.
-  tableState = signal<Map<number, 'done' | 'started'>>(new Map());
+  // proposed = résultat envoyé par la table depuis un téléphone, à confirmer
+  // (migration 015).
+  tableState = signal<Map<number, 'done' | 'started' | 'proposed'>>(new Map());
   doneCount = computed(() => [...this.tableState().values()].filter((v) => v === 'done').length);
+  proposedCount = computed(() => [...this.tableState().values()].filter((v) => v === 'proposed').length);
 
   ngOnInit(): void {
     // Angular réutilise ce composant quand on passe de /rounds/5 à /rounds/6 :
@@ -288,9 +299,10 @@ export class RoundDetailPage implements OnInit {
           this.nextRoundId.set(next ? next.id : null);
         });
         this.api.tableResults(id).subscribe((results) => {
-          const st = new Map<number, 'done' | 'started'>();
+          const st = new Map<number, 'done' | 'started' | 'proposed'>();
           for (const t of results) {
             if (t.validated) st.set(t.table_number, 'done');
+            else if (t.submitted_at) st.set(t.table_number, 'proposed');
             else if ((t.hands?.length ?? 0) > 0) st.set(t.table_number, 'started');
           }
           this.tableState.set(st);

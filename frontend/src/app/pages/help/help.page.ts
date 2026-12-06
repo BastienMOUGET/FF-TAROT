@@ -234,6 +234,37 @@ import { environment } from '../../../environments/environment';
           challenge.
         </p>
 
+        <h2>Saisie des résultats sur téléphone</h2>
+        <p>
+          À activer dans Administration › Paramètres. Chaque feuille de marque
+          porte alors un QR code. À la table, un seul joueur, n'importe lequel,
+          le scanne avec son téléphone (Android ou iPhone), sans compte ni
+          application à installer, et saisit chaque donne : le preneur, « Fait »
+          ou « Chuté », et le résultat de la donne tel qu'il est noté sur la
+          feuille. Le téléphone calcule les points de N, S, E et O et les
+          totaux. La feuille papier reste tenue en parallèle.
+        </p>
+        <p>
+          À la dernière donne, « Valider la table » transmet le résultat. Sur
+          le PC, la table apparaît « à confirmer » (icône de téléphone) : on
+          vérifie avec la feuille, puis « Valider le résultat de la table »
+          l'enregistre. Seul ce résultat confirmé compte au classement. En cas
+          d'erreur, « Renvoyer à la table » permet à la table de corriger.
+        </p>
+        <p>
+          <strong>Réseau</strong> — les téléphones et le PC doivent être sur le
+          même Wi-Fi. Sans Wi-Fi dans la salle, le plus simple est un petit
+          routeur Wi-Fi de voyage (aucune connexion Internet nécessaire) ;
+          sinon le point d'accès mobile de Windows (Paramètres › Réseau ›
+          Point d'accès sans fil mobile). Dans Paramètres, un QR code de test
+          vérifie qu'un téléphone joint bien le PC. Si la connexion se perd,
+          le téléphone garde la saisie et l'envoie au retour du réseau.
+          Attention : un Wi-Fi « invités » (box Internet) isole les appareils
+          les uns des autres et empêche les téléphones de joindre le PC. Avec
+          le point d'accès mobile de Windows, l'adresse du PC est
+          http://192.168.137.1:3000 (réglage par défaut).
+        </p>
+
         <h2>Adhérents, cartes de licence et fin d'un Challenge</h2>
         <p>
           <strong>Adhérents par saison</strong> — dans Administration ›

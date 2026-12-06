@@ -20,6 +20,7 @@ import { HttpResponse } from '@angular/common/http';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { AppSettings } from '../../core/app-settings.service';
+import { QrCode } from '../../shared/qr-code';
 import {
   Club,
   PenaltyType,
@@ -50,6 +51,7 @@ import { UserDialog } from './dialogs/user-dialog';
     MatInputModule,
     MatCheckboxModule,
     MatSlideToggleModule,
+    QrCode,
   ],
   template: `
     <div class="header">
@@ -373,6 +375,35 @@ import { UserDialog } from './dialogs/user-dialog';
                 est lu est coché (un joueur inconnu se crée avec ce numéro).
               </p>
             </div>
+            <!-- Saisie des tables sur téléphone (migration 015). -->
+            <div class="setting-toggle">
+              <mat-slide-toggle
+                [checked]="appSettings.phoneEntryEnabled()"
+                [disabled]="!isAdmin()"
+                (change)="saveSetting('phone_entry_enabled', $event.checked ? '1' : '0')"
+              >Saisie des résultats sur téléphone</mat-slide-toggle>
+              <p class="hint">
+                Chaque feuille de marque porte un QR code : la table le scanne
+                et saisit ses donnes sur un téléphone, puis valide ; le résultat
+                arrive ici « à confirmer ». Téléphones et PC doivent être sur le
+                même Wi-Fi.
+              </p>
+            </div>
+            @if (appSettings.phoneEntryEnabled()) {
+              <div class="phone-setup">
+                <mat-form-field appearance="outline" class="setting">
+                  <mat-label>Adresse du PC vue des téléphones</mat-label>
+                  <input matInput [disabled]="!isAdmin()" [value]="appSettings.values().phone_base_url || ''"
+                         [placeholder]="appSettings.phoneBaseUrl()"
+                         (change)="saveSetting('phone_base_url', $any($event.target).value)" />
+                  <mat-hint>Vide = {{ appSettings.phoneBaseUrl() }} (point d'accès mobile de Windows). Sinon, l'adresse du PC sur le Wi-Fi, avec « :3000 ».</mat-hint>
+                </mat-form-field>
+                <div class="phone-test">
+                  <app-qr-code [value]="appSettings.phoneBaseUrl() + '/aide'" [size]="96" />
+                  <span>Test : un téléphone qui scanne ce code doit ouvrir la Notice. Sinon, vérifiez le Wi-Fi et l'adresse ci-dessus.</span>
+                </div>
+              </div>
+            }
           </mat-card-content>
         </mat-card>
 
@@ -459,6 +490,8 @@ import { UserDialog } from './dialogs/user-dialog';
     .setting + .setting { margin-top: 14px; }
     .setting-toggle { margin: 8px 0 4px; }
     .setting-toggle .hint { margin: 6px 0 0 52px; }
+    .phone-setup { margin: 4px 0 8px 52px; }
+    .phone-test { display: flex; align-items: center; gap: 14px; margin-top: 14px; color: #5b6478; font-size: 0.9em; }
     .m0 { margin: 0 0 8px; }
     .repair-btn { margin: 4px 0 4px; }
     .dup-banner {
@@ -577,7 +610,14 @@ export class AdminPage implements OnInit {
 
   /* ----- Paramètres ----- */
   saveSetting(
-    key: 'default_club_id' | 'rounds_default' | 'pcn_enabled' | 'season_start_month' | 'barcode_enabled',
+    key:
+      | 'default_club_id'
+      | 'rounds_default'
+      | 'pcn_enabled'
+      | 'season_start_month'
+      | 'barcode_enabled'
+      | 'phone_entry_enabled'
+      | 'phone_base_url',
     value: unknown
   ): void {
     const v = value === null || value === undefined || value === '' ? '' : String(value);

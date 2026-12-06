@@ -8,7 +8,9 @@ import Amalgame.Json
 // l'admin. Clés connues : rounds_default, default_club_id (club
 // utilisateur), pcn_enabled ('1' / '0' : option « Calcul des PCN », 013),
 // season_start_month (1–12 : début de la saison d'adhésion, 014),
-// barcode_enabled ('1' / '0' : lecteur de codes-barres des cartes).
+// barcode_enabled ('1' / '0' : lecteur de codes-barres des cartes),
+// phone_entry_enabled ('1' / '0' : saisie des tables sur téléphone, 015),
+// phone_base_url (adresse du PC vue des téléphones, ex. http://192.168.137.1:3000).
 public class ModSettings {
 
     // GET /api/settings → { "clé": "valeur", ... } (valeurs en chaînes)
@@ -38,6 +40,8 @@ public class ModSettings {
         keys.Add("pcn_enabled")
         keys.Add("season_start_month")
         keys.Add("barcode_enabled")
+        keys.Add("phone_entry_enabled")
+        keys.Add("phone_base_url")
         db.Begin()
         for k in keys {
             // Fld.HasStr ignore la chaîne vide ; on lit la valeur brute pour

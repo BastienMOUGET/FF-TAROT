@@ -1,0 +1,180 @@
+namespace App
+
+import Amalgame.Web
+import Amalgame.Json
+import Amalgame.Crypto
+
+// Module table-entry — saisie des résultats d'une table sur un téléphone
+// (migration 015). Le téléphone ouvre l'adresse du QR code imprimé sur la
+// feuille de marque : /t/<manche>/<table>/<code>. Le code est une signature
+// HMAC (secret du serveur) de la manche et de la table : il ne donne accès
+// qu'à cette table-là, sans compte ni mot de passe.
+//
+// Déroulé : la table saisit ses donnes (enregistrées au fil de l'eau), puis
+// « valide » : le résultat est PROPOSÉ (submitted_at) et ne se modifie plus
+// au téléphone. L'organisateur le confirme au PC (validated, seul compté par
+// les classements) ou le renvoie à la table pour correction.
+public class ModTableEntry {
+
+    // Code d'accès d'une table : 16 caractères base64url, stable tant que le
+    // secret du serveur ne change pas (il change à une réinstallation).
+    public static string Token(string roundId, string table) {
+        let sig: string = Bytes.ToBase64Url(Hmac.Sha256(Bytes.FromString(Auth.Secret()), Bytes.FromString("table-entry|" + roundId + "|" + table)))
+        return String.Substring(sig, 0, 16)
+    }
+
+    static bool TokenOk(WebContext ctx) {
+        return ctx.Param("token") == ModTableEntry.Token(ctx.Param("roundId"), ctx.Param("tableNumber"))
+    }
+
+    // État de la table : open | submitted | validated.
+    static string Status(Db db, string roundId, string table) {
+        let rows: List<List<string>> = db.Rows("SELECT validated, submitted_at FROM table_results WHERE round_id = ? AND table_number = ?", Db.P2(roundId, table))
+        if (rows.Count() == 0) { return "open" }
+        let r0: List<string> = rows.Get(0)
+        if (Db.CellBool(r0.Get(0))) { return "validated" }
+        if (String.Length(r0.Get(1)) > 0) { return "submitted" }
+        return "open"
+    }
+
+    // GET /api/table-entry/:roundId/:tableNumber/:token
+    public static HttpResponse Get(WebContext ctx, Db db) {
+        if (!ModTableEntry.TokenOk(ctx)) { return HttpErr.NotFound() }
+        let roundId: string = ctx.Param("roundId")
+        let table: string = ctx.Param("tableNumber")
+        let info: List<List<string>> = db.Rows(
+            "SELECT r.round_number, st.label, t.name FROM rounds r JOIN sub_tournaments st ON st.id = r.sub_tournament_id JOIN tournaments t ON t.id = st.tournament_id WHERE r.id = ?",
+            Db.P1(roundId))
+        if (info.Count() == 0) { return HttpErr.NotFound() }
+        let i0: List<string> = info.Get(0)
+        let seats: List<List<string>> = db.Rows(
+            "SELECT s.seat, p.name, p.firstname, p.is_relais FROM seats s JOIN players p ON p.id = s.player_id WHERE s.round_id = ? AND s.table_number = ? ORDER BY FIELD(s.seat, 'N','S','E','O')",
+            Db.P2(roundId, table))
+        if (seats.Count() == 0) { return HttpErr.NotFound() }
+
+        let o: JsonValue = J.Obj()
+        o.AppendEntry("round_id", J.CellInt(roundId))
+        o.AppendEntry("round_number", J.CellInt(i0.Get(0)))
+        o.AppendEntry("sub_label", J.CellStr(i0.Get(1)))
+        o.AppendEntry("tournament_name", J.CellStr(i0.Get(2)))
+        o.AppendEntry("table_number", J.CellInt(table))
+        let sa: JsonValue = J.Arr()
+        for k in 0..seats.Count() {
+            let r: List<string> = seats.Get(k)
+            let so: JsonValue = J.Obj()
+            so.AppendEntry("seat", J.CellStr(r.Get(0)))
+            so.AppendEntry("name", J.CellStr(r.Get(1)))
+            so.AppendEntry("firstname", J.CellStr(r.Get(2)))
+            so.AppendEntry("is_relais", J.CellBool(r.Get(3)))
+            sa.AppendItem(so)
+        }
+        o.AppendEntry("seats", sa)
+        o.AppendEntry("status", J.Str(ModTableEntry.Status(db, roundId, table)))
+        let trId: string = ModScoring.FindTrId(db, roundId, table)
+        let hands: JsonValue = J.Arr()
+        if (String.Length(trId) > 0) {
+            let rows: List<List<string>> = db.Rows(
+                "SELECT hand_number, taker_seat, score_n, score_s, score_e, score_o FROM hand_results WHERE table_result_id = ? ORDER BY hand_number ASC", Db.P1(trId))
+            for k in 0..rows.Count() {
+                let r: List<string> = rows.Get(k)
+                let h: JsonValue = J.Obj()
+                h.AppendEntry("hand_number", J.CellInt(r.Get(0)))
+                h.AppendEntry("taker_seat", J.CellStrN(r.Get(1)))
+                h.AppendEntry("score_n", J.CellInt(r.Get(2)))
+                h.AppendEntry("score_s", J.CellInt(r.Get(3)))
+                h.AppendEntry("score_e", J.CellInt(r.Get(4)))
+                h.AppendEntry("score_o", J.CellInt(r.Get(5)))
+                hands.AppendItem(h)
+            }
+        }
+        o.AppendEntry("hands", hands)
+        return J.Ok(o)
+    }
+
+    static string IntField(JsonValue h, string key) {
+        let v: JsonValue = h.Get(key)
+        if (v.IsInt()) { return String.FromInt(v.AsInt()) }
+        return ""
+    }
+
+    // PUT /api/table-entry/:roundId/:tableNumber/:token/hands — remplace
+    // toutes les donnes de la table par celles du téléphone (le téléphone
+    // renvoie l'état complet : un envoi rejoué après une coupure du réseau
+    // ne crée pas de doublon). Refusé une fois le résultat proposé.
+    public static HttpResponse SaveHands(WebContext ctx, Db db) {
+        if (!ModTableEntry.TokenOk(ctx)) { return HttpErr.NotFound() }
+        let roundId: string = ctx.Param("roundId")
+        let table: string = ctx.Param("tableNumber")
+        let st: string = ModTableEntry.Status(db, roundId, table)
+        if (st != "open") { return HttpErr.BadRequest("Le résultat de cette table est déjà transmis : seul l'organisateur peut le modifier ou vous le renvoyer.") }
+        let pr: JsonResult = Json.Parse(ctx.Body)
+        if (!pr.Ok) { return HttpErr.BadRequest("JSON invalide") }
+        let b: JsonValue = pr.Value
+        let hv: JsonValue = b.Get("hands")
+        if (!hv.IsArray()) { return HttpErr.BadRequest("hands doit être un tableau") }
+        if (hv.Length() > 40) { return HttpErr.BadRequest("Trop de donnes") }
+
+        db.Begin()
+        let trId: string = ModScoring.EnsureTrId(db, roundId, table)
+        if (String.Length(trId) == 0) { db.Rollback() return HttpErr.NotFound() }
+        if (!db.Exec("DELETE FROM hand_results WHERE table_result_id = ?", Db.P1(trId))) { db.Rollback() return HttpErr.FromDb(db.LastError()) }
+        for k in 0..hv.Length() {
+            let h: JsonValue = hv.At(k)
+            let num: string = ModTableEntry.IntField(h, "hand_number")
+            let sn: string = ModTableEntry.IntField(h, "score_n")
+            let ss: string = ModTableEntry.IntField(h, "score_s")
+            let se: string = ModTableEntry.IntField(h, "score_e")
+            let so: string = ModTableEntry.IntField(h, "score_o")
+            if (String.Length(num) == 0 || String.ToInt(num) < 1) { db.Rollback() return HttpErr.BadRequest("Numéro de donne invalide") }
+            if (String.Length(sn) == 0 || String.Length(ss) == 0 || String.Length(se) == 0 || String.Length(so) == 0) { db.Rollback() return HttpErr.BadRequest("Donne " + num + " : score manquant") }
+            if (String.ToInt(sn) + String.ToInt(ss) + String.ToInt(se) + String.ToInt(so) != 0) { db.Rollback() return HttpErr.BadRequest("Donne " + num + " : la somme des quatre scores doit faire 0") }
+            let ins: SqlIns = new SqlIns()
+            ins.Set("table_result_id", trId)
+            ins.Set("hand_number", num)
+            if (Fld.HasStr(h, "taker_seat") && ModScoring.ValidSeat(Fld.Str(h, "taker_seat"))) { ins.Set("taker_seat", Fld.Str(h, "taker_seat")) } else { ins.SetNull("taker_seat") }
+            ins.Set("score_n", sn)
+            ins.Set("score_s", ss)
+            ins.Set("score_e", se)
+            ins.Set("score_o", so)
+            if (!db.Exec(ins.Sql("hand_results"), ins.Params())) { db.Rollback() return HttpErr.FromDb(db.LastError()) }
+        }
+        ModScoring.RecomputeTotals(db, trId)
+        db.Commit()
+        return ModTableEntry.Get(ctx, db)
+    }
+
+    // POST /api/table-entry/:roundId/:tableNumber/:token/submit — la table
+    // valide : le résultat est proposé, en attente de confirmation au PC.
+    public static HttpResponse Submit(WebContext ctx, Db db) {
+        if (!ModTableEntry.TokenOk(ctx)) { return HttpErr.NotFound() }
+        let roundId: string = ctx.Param("roundId")
+        let table: string = ctx.Param("tableNumber")
+        if (ModTableEntry.Status(db, roundId, table) != "open") { return ModTableEntry.Get(ctx, db) }
+        let trId: string = ModScoring.FindTrId(db, roundId, table)
+        if (String.Length(trId) == 0) { return HttpErr.BadRequest("Aucune donne saisie") }
+        let n: List<List<string>> = db.Rows("SELECT COUNT(*) FROM hand_results WHERE table_result_id = ?", Db.P1(trId))
+        let n0: List<string> = n.Get(0)
+        if (Db.CellInt(n0.Get(0)) == 0) { return HttpErr.BadRequest("Aucune donne saisie") }
+        if (!db.Exec("UPDATE table_results SET submitted_at = NOW() WHERE id = ?", Db.P1(trId))) { return HttpErr.FromDb(db.LastError()) }
+        ModRanking.RefreshForRound(db, roundId)
+        return ModTableEntry.Get(ctx, db)
+    }
+
+    // GET /api/rounds/:roundId/table-links (auth) — codes d'accès des tables
+    // de la manche, pour les QR codes des feuilles de marque.
+    public static HttpResponse Links(WebContext ctx, Db db) {
+        let rc: int = Auth.CheckAuth(ctx)
+        if (rc != 0) { return HttpErr.Unauthorized() }
+        let roundId: string = ctx.Param("roundId")
+        let rows: List<List<string>> = db.Rows("SELECT DISTINCT table_number FROM seats WHERE round_id = ? ORDER BY table_number ASC", Db.P1(roundId))
+        let arr: JsonValue = J.Arr()
+        for k in 0..rows.Count() {
+            let r: List<string> = rows.Get(k)
+            let o: JsonValue = J.Obj()
+            o.AppendEntry("table_number", J.CellInt(r.Get(0)))
+            o.AppendEntry("token", J.Str(ModTableEntry.Token(roundId, r.Get(0))))
+            arr.AppendItem(o)
+        }
+        return J.Ok(arr)
+    }
+}

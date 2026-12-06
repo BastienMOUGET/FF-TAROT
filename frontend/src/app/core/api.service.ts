@@ -6,7 +6,7 @@ import { environment } from '../../environments/environment';
 import {
   ChallengeRanking, Club, DonneSet, Hand, MovementPattern, Pair,
   Penalty, PenaltyType, Player, PlayerImportResult, PlayerImportRow, PpEntry,
-  RankingDetail, RankingEntry, RankingImportResult, RankingImportRow, Round, RoundRanking, RouteSheet, Seat, Settings, SubTournament, TableResult, Team,
+  RankingDetail, RankingEntry, RankingImportResult, RankingImportRow, Round, RoundRanking, RouteSheet, Seat, Settings, SubTournament, TableEntry, TableEntryHand, TableResult, Team,
   Tournament, User, Squad, SquadRankingEntry, TournamentKind,
 } from './api.types';
 
@@ -208,6 +208,18 @@ export class ApiService {
       `${this.base}/rounds/${roundId}/tables/${tableNumber}/validate`,
       {}
     );
+  // Saisie sur téléphone (migration 015) : codes des QR codes, renvoi d'un
+  // résultat proposé à la table, et appels du téléphone (sans compte).
+  tableLinks = (roundId: number): Observable<{ table_number: number; token: string }[]> =>
+    this.http.get<{ table_number: number; token: string }[]>(`${this.base}/rounds/${roundId}/table-links`);
+  reopenTableEntry = (roundId: number, tableNumber: number): Observable<TableResult> =>
+    this.http.post<TableResult>(`${this.base}/rounds/${roundId}/tables/${tableNumber}/reopen-entry`, {});
+  tableEntry = (roundId: number, table: number, token: string): Observable<TableEntry> =>
+    this.http.get<TableEntry>(`${this.base}/table-entry/${roundId}/${table}/${token}`);
+  saveTableEntry = (roundId: number, table: number, token: string, hands: TableEntryHand[]): Observable<TableEntry> =>
+    this.http.put<TableEntry>(`${this.base}/table-entry/${roundId}/${table}/${token}/hands`, { hands });
+  submitTableEntry = (roundId: number, table: number, token: string): Observable<TableEntry> =>
+    this.http.post<TableEntry>(`${this.base}/table-entry/${roundId}/${table}/${token}/submit`, {});
   unvalidateTable = (roundId: number, tableNumber: number): Observable<TableResult> =>
     this.http.post<TableResult>(
       `${this.base}/rounds/${roundId}/tables/${tableNumber}/unvalidate`,

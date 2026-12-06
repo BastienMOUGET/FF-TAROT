@@ -7,6 +7,9 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 
 import { ApiService } from '../../core/api.service';
+import { AppSettings } from '../../core/app-settings.service';
+import { QrCode } from '../../shared/qr-code';
+import { forkJoin } from 'rxjs';
 import { RouteSheet, RouteSheetSeat, Seat } from '../../core/api.types';
 
 // Feuilles de marque : une par table et par manche, remplies à la main par
@@ -17,7 +20,7 @@ import { RouteSheet, RouteSheetSeat, Seat } from '../../core/api.types';
 // pas imprimer 32 pages une soirée de 8 tables.
 @Component({
   selector: 'app-score-sheets-page',
-  imports: [DatePipe, MatButtonModule, MatIconModule, MatProgressSpinnerModule],
+  imports: [DatePipe, MatButtonModule, MatIconModule, MatProgressSpinnerModule, QrCode],
   template: `
     <div class="no-print toolbar">
       <button type="button" class="back" (click)="goBack()">
@@ -62,6 +65,11 @@ import { RouteSheet, RouteSheetSeat, Seat } from '../../core/api.types';
                 <div class="where">
                   <span class="big">Manche {{ r.round_number }}</span>
                   <span class="big">Table {{ t.table_number }}</span>
+                  <!-- Saisie sur téléphone (option, migration 015) : la table
+                       scanne ce code pour saisir ses donnes. -->
+                  @if (phoneLink(r.round_number, t.table_number); as url) {
+                    <app-qr-code class="qr" [value]="url" [size]="52" />
+                  }
                 </div>
               </header>
               <!-- Suite des orientations : le responsable de table y marque
@@ -140,7 +148,8 @@ import { RouteSheet, RouteSheetSeat, Seat } from '../../core/api.types';
     }
     header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
     .title { font-size: 1em; color: #424242; }
-    .where { display: flex; gap: 20px; }
+    .where { display: flex; gap: 20px; align-items: center; }
+    .qr { margin: -6px 0 -6px 4px; }
     .big { font-size: 1.4em; font-weight: 700; }
     table { width: 100%; border-collapse: collapse; }
     th, td { border: 1px solid #616161; padding: 4px; }
@@ -228,8 +237,30 @@ export class ScoreSheetsPage implements OnInit {
   );
   pageCount = computed(() => Math.ceil(this.sheetCount() / 2));
 
+  // Adresses de saisie sur téléphone, par « manche-table » (option).
+  private links = signal<Map<string, string>>(new Map());
+  private settings = inject(AppSettings);
+
+  phoneLink(round: number, table: number): string | null {
+    if (!this.settings.phoneEntryEnabled()) return null;
+    return this.links().get(`${round}-${table}`) ?? null;
+  }
+
+  private loadLinks(subId: number): void {
+    this.api.rounds(subId).subscribe((rounds) => {
+      if (rounds.length === 0) return;
+      forkJoin(rounds.map((r) => this.api.tableLinks(r.id))).subscribe((all) => {
+        const m = new Map<string, string>();
+        const base = this.settings.phoneBaseUrl();
+        rounds.forEach((r, k) => all[k].forEach((l) => m.set(`${r.round_number}-${l.table_number}`, `${base}/t/${r.id}/${l.table_number}/${l.token}`)));
+        this.links.set(m);
+      });
+    });
+  }
+
   ngOnInit(): void {
     const id = Number(this.route.snapshot.paramMap.get('id'));
+    this.loadLinks(id);
     this.api.routeSheet(id).subscribe({
       next: (s) => {
         this.sheet.set(s);

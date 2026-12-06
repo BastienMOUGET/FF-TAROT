@@ -9,6 +9,13 @@ export const routes: Routes = [
       import('./pages/login/login.page').then((m) => m.LoginPage),
   },
   {
+    // Saisie d'une table sur téléphone (QR code de la feuille de marque) :
+    // sans compte, hors du bandeau de l'application.
+    path: 't/:roundId/:table/:token',
+    loadComponent: () =>
+      import('./pages/table-entry/table-entry.page').then((m) => m.TableEntryPage),
+  },
+  {
     path: '',
     canActivate: [authGuard],
     loadComponent: () =>

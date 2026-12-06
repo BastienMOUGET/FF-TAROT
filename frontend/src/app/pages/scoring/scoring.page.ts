@@ -120,6 +120,23 @@ interface Row {
         </button>
       </div>
 
+      <!-- Résultat envoyé par la table depuis un téléphone (migration 015) :
+           il ne compte qu'une fois confirmé ici. -->
+      @if (table()?.submitted_at && !table()?.validated) {
+        <div class="proposed-banner">
+          <mat-icon>smartphone</mat-icon>
+          <div>
+            <strong>Résultat envoyé par la table depuis un téléphone.</strong>
+            Vérifiez-le avec la feuille de marque, puis « Valider le résultat de
+            la table » pour l'enregistrer. En cas d'erreur, corrigez-le ici ou
+            renvoyez-le à la table.
+          </div>
+          <button mat-stroked-button type="button" (click)="reopenForTable()">
+            <mat-icon>undo</mat-icon> Renvoyer à la table
+          </button>
+        </div>
+      }
+
       @if (entryMode() === 'global') {
         <mat-card class="entry">
           <mat-card-content>
@@ -326,6 +343,8 @@ interface Row {
     .mode-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
     .spacer { flex: 1 1 auto; }
     .validated-chip { background: #c8e6c9; }
+    .proposed-banner { display: flex; align-items: center; gap: 12px; background: #e3f2fd; color: #0d47a1; border-radius: 8px; padding: 10px 14px; margin: 0 0 12px; }
+    .proposed-banner div { flex: 1; }
     .entry { margin-bottom: 16px; }
     .hint { color: #616161; margin: 0 0 12px; }
     .grid { border-collapse: collapse; width: 100%; }
@@ -408,6 +427,19 @@ export class ScoringPage implements OnInit {
       this.roundId.set(Number(pm.get('id')));
       this.tableNumber.set(Number(pm.get('tableNumber')));
       this.loadAll();
+    });
+  }
+
+  // Résultat proposé depuis un téléphone : la table peut de nouveau le
+  // modifier (le téléphone le voit sous 10 s).
+  reopenForTable(): void {
+    if (!confirm('Renvoyer ce résultat à la table pour qu’elle le corrige sur son téléphone ?')) return;
+    this.api.reopenTableEntry(this.roundId(), this.tableNumber()).subscribe({
+      next: () => {
+        this.snack.open('Résultat renvoyé à la table', 'Fermer', { duration: 2500 });
+        this.loadAll();
+      },
+      error: (e) => this.snack.open(e?.error?.error || 'Renvoi impossible', 'Fermer', { duration: 3000 }),
     });
   }
 

@@ -9,7 +9,8 @@ import { Settings } from './api.types';
 //   default_club_id  club utilisateur : un seul club par installation ; il
 //                    est attribué d'office aux nouveaux Challenges et tournois
 //   season_start_month  début de la saison d'adhésion (1–12, 9 par défaut)
-//   barcode_enabled  lecteur de codes-barres des cartes : '1' / '0' 
+//   barcode_enabled  lecteur de codes-barres des cartes : '1' / '0'
+//   phone_entry_enabled / phone_base_url  saisie des tables sur téléphone
 @Injectable({ providedIn: 'root' })
 export class AppSettings {
   private api = inject(ApiService);
@@ -19,6 +20,17 @@ export class AppSettings {
 
   readonly pcnEnabled = computed(() => this.values().pcn_enabled === '1');
   readonly barcodeEnabled = computed(() => this.values().barcode_enabled === '1');
+  // Saisie des tables sur téléphone (migration 015) et adresse du PC vue
+  // des téléphones. Sans réglage : l'adresse de cette page si elle n'est
+  // pas « localhost », sinon celle du point d'accès mobile de Windows.
+  readonly phoneEntryEnabled = computed(() => this.values().phone_entry_enabled === '1');
+  readonly phoneBaseUrl = computed(() => {
+    const v = (this.values().phone_base_url ?? '').trim().replace(/\/+$/, '');
+    if (v) return /^https?:\/\//.test(v) ? v : 'http://' + v;
+    const o = window.location.origin;
+    if (!/\/\/(localhost|127\.0\.0\.1|\[::1\])(:|$)/.test(o)) return o;
+    return `http://192.168.137.1:${window.location.port || '3000'}`;
+  });
   readonly seasonStartMonth = computed(() => {
     const m = Number(this.values().season_start_month);
     return m >= 1 && m <= 12 ? m : 9;

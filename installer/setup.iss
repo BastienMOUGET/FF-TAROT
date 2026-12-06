@@ -97,6 +97,15 @@ Name: "{commondesktop}\PABB90"; Filename: "http://localhost:3000"; \
   Comment: "Ouvrir l'interface PABB90"; Tasks: desktopicon
 
 [Run]
+; Saisie des tables sur téléphone (migration 015) : les téléphones du Wi-Fi
+; de la salle doivent joindre server.exe. Règle du pare-feu Windows pour le
+; programme (quel que soit le port), recréée à chaque installation pour ne
+; pas s'empiler.
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""PABB90"""; \
+  Flags: runhidden waituntilterminated
+Filename: "{sys}\netsh.exe"; \
+  Parameters: "advfirewall firewall add rule name=""PABB90"" dir=in action=allow program=""{app}\server.exe"" enable=yes profile=any"; \
+  Flags: runhidden waituntilterminated
 ; Lancer le navigateur après install (case cochée par défaut, masquable en mode silencieux)
 Filename: "http://localhost:3000"; \
   Description: "Ouvrir PABB90 dans le navigateur"; \
@@ -108,6 +117,8 @@ Filename: "{sys}\sc.exe"; Parameters: "stop PABB90"; \
   Flags: runhidden; RunOnceId: "StopPabb90Service"
 Filename: "{sys}\sc.exe"; Parameters: "delete PABB90"; \
   Flags: runhidden; RunOnceId: "RemovePabb90Service"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""PABB90"""; \
+  Flags: runhidden; RunOnceId: "RemovePabb90Firewall"
 
 [UninstallDelete]
 Type: files; Name: "{app}\.env"

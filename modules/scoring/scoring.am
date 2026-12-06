@@ -9,7 +9,7 @@ import Amalgame.Json
 public class ModScoring {
 
     static string TR_COLS() {
-        return "id, round_id, table_number, score_n, score_s, score_e, score_o, codif_n, codif_s, codif_e, codif_o, validated, validated_at"
+        return "id, round_id, table_number, score_n, score_s, score_e, score_o, codif_n, codif_s, codif_e, codif_o, validated, validated_at, submitted_at"
     }
 
     static JsonValue HandJson(List<string> r) {
@@ -51,6 +51,8 @@ public class ModScoring {
         o.AppendEntry("codif_o", J.CellStrN(r.Get(10)))
         o.AppendEntry("validated", J.CellBool(r.Get(11)))
         o.AppendEntry("validated_at", J.CellStrN(r.Get(12)))
+        // Proposé par la table depuis un téléphone (migration 015).
+        o.AppendEntry("submitted_at", J.CellStrN(r.Get(13)))
         o.AppendEntry("hands", ModScoring.HandsJson(db, id))
         return o
     }
@@ -61,7 +63,7 @@ public class ModScoring {
     }
 
     // Trouve l'id du table_result, ou "" si absent.
-    static string FindTrId(Db db, string roundId, string tableNumber) {
+    public static string FindTrId(Db db, string roundId, string tableNumber) {
         let rows: List<List<string>> = db.Rows("SELECT id FROM table_results WHERE round_id = ? AND table_number = ?", Db.P2(roundId, tableNumber))
         if (rows.Count() == 0) { return "" }
         let r0: List<string> = rows.Get(0)
@@ -69,7 +71,7 @@ public class ModScoring {
     }
 
     // Trouve ou crée le table_result. Renvoie l'id, ou "" si pas de mise en place.
-    static string EnsureTrId(Db db, string roundId, string tableNumber) {
+    public static string EnsureTrId(Db db, string roundId, string tableNumber) {
         let existing: string = ModScoring.FindTrId(db, roundId, tableNumber)
         if (String.Length(existing) > 0) { return existing }
         let seats: List<List<string>> = db.Rows("SELECT 1 FROM seats WHERE round_id = ? AND table_number = ? LIMIT 1", Db.P2(roundId, tableNumber))
@@ -78,7 +80,7 @@ public class ModScoring {
         return String.FromInt(db.LastInsertId())
     }
 
-    static void RecomputeTotals(Db db, string trId) {
+    public static void RecomputeTotals(Db db, string trId) {
         let sums: List<List<string>> = db.Rows("SELECT COALESCE(SUM(score_n),0), COALESCE(SUM(score_s),0), COALESCE(SUM(score_e),0), COALESCE(SUM(score_o),0) FROM hand_results WHERE table_result_id = ?", Db.P1(trId))
         let s0: List<string> = sums.Get(0)
         let ps: List<string> = new List<string>()
@@ -90,7 +92,7 @@ public class ModScoring {
         db.Exec("UPDATE table_results SET score_n = ?, score_s = ?, score_e = ?, score_o = ? WHERE id = ?", ps)
     }
 
-    static HttpResponse TrResponse(Db db, string trId) {
+    public static HttpResponse TrResponse(Db db, string trId) {
         let rows: List<List<string>> = db.Rows("SELECT " + ModScoring.TR_COLS() + " FROM table_results WHERE id = ?", Db.P1(trId))
         if (rows.Count() == 0) { return HttpErr.NotFound() }
         let r0: List<string> = rows.Get(0)
@@ -182,6 +184,22 @@ public class ModScoring {
         return ModScoring.TrResponse(db, trId)
     }
 
+    // POST /api/rounds/:roundId/tables/:tableNumber/reopen-entry (auth) —
+    // renvoie à la table un résultat proposé depuis un téléphone, pour
+    // qu'elle le corrige (migration 015).
+    public static HttpResponse ReopenEntry(WebContext ctx, Db db) {
+        let rc: int = Auth.CheckAuth(ctx)
+        if (rc != 0) { return HttpErr.Unauthorized() }
+        let roundId: string = ctx.Param("roundId")
+        let table: string = ctx.Param("tableNumber")
+        let trId: string = ModScoring.FindTrId(db, roundId, table)
+        if (String.Length(trId) == 0) { return HttpErr.NotFound() }
+        let ok: bool = db.Exec("UPDATE table_results SET submitted_at = NULL, validated = FALSE, validated_at = NULL WHERE id = ?", Db.P1(trId))
+        if (!ok) { return HttpErr.FromDb(db.LastError()) }
+        ModRanking.RefreshForRound(db, roundId)
+        return ModScoring.TrResponse(db, trId)
+    }
+
     // DELETE /api/rounds/:roundId/tables/:tableNumber (auth)
     public static HttpResponse RemoveTable(WebContext ctx, Db db) {
         let rc: int = Auth.CheckAuth(ctx)
@@ -197,7 +215,7 @@ public class ModScoring {
         return J.NoContent()
     }
 
-    static bool ValidSeat(string s) {
+    public static bool ValidSeat(string s) {
         if (s == "N") { return true }
         if (s == "S") { return true }
         if (s == "E") { return true }
