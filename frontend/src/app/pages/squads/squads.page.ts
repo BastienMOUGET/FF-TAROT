@@ -19,6 +19,8 @@ import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { Player, Round, Squad, SubTournament } from '../../core/api.types';
 import { PlayerDialog } from '../admin/dialogs/player-dialog';
+import { ScanCard } from '../../shared/scan-card';
+import { AppSettings } from '../../core/app-settings.service';
 
 // Même découpage que Placement.Decompose côté serveur : [tables de 4, tables
 // de 3], ou null si impossible (moins de 3 joueurs, ou 5).
@@ -37,7 +39,7 @@ function decompose(n: number): [number, number] | null {
   selector: 'app-squads',
   imports: [
     RouterLink, FormsModule, MatCardModule, MatButtonModule, MatIconModule, MatCheckboxModule,
-    MatFormFieldModule, MatInputModule, MatSelectModule, MatProgressSpinnerModule, MatSnackBarModule, MatDialogModule,
+    MatFormFieldModule, MatInputModule, MatSelectModule, MatProgressSpinnerModule, MatSnackBarModule, MatDialogModule, ScanCard,
   ],
   template: `
     @if (sub(); as s) {
@@ -103,6 +105,9 @@ function decompose(n: number): [number, number] | null {
             <mat-card-subtitle>Cochez les {{ size() }} joueurs qui se sont associés</mat-card-subtitle>
           </mat-card-header>
           <mat-card-content>
+            @if (settings.barcodeEnabled()) {
+              <app-scan-card [players]="players()" (found)="onScanFound($event)" (unknown)="newPlayer($event)" />
+            }
             <div class="compose-row">
               <mat-form-field appearance="outline" class="filter">
                 <mat-label>Rechercher un joueur</mat-label>
@@ -211,6 +216,7 @@ export class SquadsPage implements OnInit {
   private snack = inject(MatSnackBar);
   private dialog = inject(MatDialog);
   protected auth = inject(AuthService);
+  protected settings = inject(AppSettings);
 
   sub = signal<SubTournament | null>(null);
   squads = signal<Squad[]>([]);
@@ -273,8 +279,28 @@ export class SquadsPage implements OnInit {
     });
   }
 
-  newPlayer(): void {
-    this.dialog.open(PlayerDialog, { data: {} }).afterClosed().subscribe((p: Player | undefined) => {
+  // Carte scannée : le joueur est coché pour l'équipe en cours de
+  // composition (ou choisi comme remplaçant une fois le tirage fait).
+  onScanFound(p: Player): void {
+    if (this.inSquad().has(p.id)) {
+      this.snack.open(`${p.name} ${p.firstname} est déjà dans une équipe`, 'Fermer', { duration: 2500 });
+      return;
+    }
+    if (this.locked()) {
+      this.subTo.set(p.id);
+      return;
+    }
+    if (this.selection().has(p.id)) return;
+    if (this.selection().size >= this.size()) {
+      this.snack.open(`L'équipe a déjà ses ${this.size()} joueurs : créez-la d'abord`, 'Fermer', { duration: 2500 });
+      return;
+    }
+    this.toggle(p.id);
+  }
+
+  // `licence` : numéro lu sur une carte inconnue, repris dans la fiche.
+  newPlayer(licence?: string): void {
+    this.dialog.open(PlayerDialog, { data: licence ? { licence } : {} }).afterClosed().subscribe((p: Player | undefined) => {
       if (!p) return;
       this.players.update((l) => [...l, p]);
       if (this.locked()) this.subTo.set(p.id);

@@ -5,7 +5,6 @@ import { switchMap } from 'rxjs';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatDatepickerModule } from '@angular/material/datepicker';
@@ -25,7 +24,7 @@ export interface EventDialogData {
   providers: [provideNativeDateAdapter()],
   imports: [
     ReactiveFormsModule, MatDialogModule, MatFormFieldModule, MatInputModule,
-    MatSelectModule, MatButtonModule, MatButtonToggleModule, MatDatepickerModule,
+    MatButtonModule, MatButtonToggleModule, MatDatepickerModule,
   ],
   template: `
     <h2 mat-dialog-title>{{ data.kind === 'team' ? 'Nouveau tournoi par équipes' : 'Nouveau tournoi simple' }}</h2>
@@ -40,15 +39,6 @@ export interface EventDialogData {
           <input matInput [matDatepicker]="picker" formControlName="date" />
           <mat-datepicker-toggle matIconSuffix [for]="picker" />
           <mat-datepicker #picker />
-        </mat-form-field>
-        <mat-form-field appearance="outline">
-          <mat-label>Club</mat-label>
-          <mat-select formControlName="club_id">
-            <mat-option [value]="null">— aucun —</mat-option>
-            @for (c of clubs(); track c.id) {
-              <mat-option [value]="c.id">{{ c.name }} ({{ c.code }})</mat-option>
-            }
-          </mat-select>
         </mat-form-field>
         @if (data.kind === 'team') {
           <div class="team-size">
@@ -98,6 +88,8 @@ export class EventDialog implements OnInit {
     rounds_planned: [4, [Validators.required, Validators.min(1), Validators.max(12)]],
   });
 
+  // Club utilisateur attribué d'office (pas de choix : un seul club par
+  // installation) ; à défaut, le seul club en base.
   ngOnInit(): void {
     this.api.clubs().subscribe((clubs) => {
       this.clubs.set(clubs);

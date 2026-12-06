@@ -99,6 +99,13 @@ check "colonne team_players.orientation" "$(R mt_fresh -e "SELECT COUNT(*) FROM 
 check "colonne tournaments.kind" "$(R mt_fresh -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='mt_fresh' AND table_name='tournaments' AND column_name='kind'")" 1
 check "colonne sub_tournaments.team_size" "$(R mt_fresh -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='mt_fresh' AND table_name='sub_tournaments' AND column_name='team_size'")" 1
 check "tables squads et squad_players" "$(R mt_fresh -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='mt_fresh' AND table_name IN ('squads','squad_players')")" 2
+# 013 : option PCN, désactivée sur une base neuve ; pas de club à reprendre.
+check "base neuve : PCN désactivés (013)" "$(R mt_fresh -e "SELECT param_value FROM parameters WHERE scope='global' AND param_key='pcn_enabled'")" 0
+check "base neuve : pas de club utilisateur imposé (013)" "$(R mt_fresh -e "SELECT COUNT(*) FROM parameters WHERE scope='global' AND param_key='default_club_id'")" 0
+# 014 : adhésions par saison, clôture d'un Challenge.
+check "table player_memberships (014)" "$(R mt_fresh -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='mt_fresh' AND table_name='player_memberships'")" 1
+check "début de saison d'adhésion : septembre (014)" "$(R mt_fresh -e "SELECT param_value FROM parameters WHERE scope='global' AND param_key='season_start_month'")" 9
+check "colonne tournaments.closed_at (014)" "$(R mt_fresh -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='mt_fresh' AND table_name='tournaments' AND column_name='closed_at'")" 1
 
 # ---------------------------------------------------------------- 2. rejeu
 step "2. Rejeu : rien ne doit être réappliqué"
@@ -119,8 +126,9 @@ R -e "CREATE DATABASE mt_club CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
 R mt_club -e "CREATE TABLE IF NOT EXISTS schema_migrations (version VARCHAR(64) NOT NULL PRIMARY KEY, filename VARCHAR(255) NOT NULL, applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB;
              INSERT INTO schema_migrations (version, filename) VALUES ('001','001_baseline.sql');
              INSERT INTO clubs (code, name) VALUES ('PABB','Le Petit Au Bout Belfortain');
-             INSERT INTO players (name, firstname) VALUES ('DUPONT','Jean'),('MARTIN','Paul');
-             INSERT INTO tournaments (code, name) VALUES ('C-4T2026','Challenge 4T 2026');"
+             INSERT INTO players (name, firstname, club_member) VALUES ('DUPONT','Jean',1),('MARTIN','Paul',0);
+             INSERT INTO tournaments (code, name, club_id) VALUES ('C-4T2026','Challenge 4T 2026',1);
+             INSERT INTO sub_tournaments (tournament_id, label, indice_pcn) VALUES (1,'Soirée du 2 octobre',1.5);"
 AV_P=$(R mt_club -e 'SELECT COUNT(*) FROM players')
 DB_NAME=mt_club ./migrate.sh --as-root >"$WORK/club.log" 2>&1 \
     || { echo "  migrate.sh a échoué :"; tail -5 "$WORK/club.log"; FAIL=$((FAIL+1)); }
@@ -136,9 +144,17 @@ check "le challenge est conservé" \
     "$(R mt_club -e "SELECT COUNT(*) FROM tournaments WHERE code='C-4T2026'")" 1
 check "il reste un Challenge (012 : kind = challenge)" \
     "$(R mt_club -e "SELECT kind FROM tournaments WHERE code='C-4T2026'")" challenge
+check "PCN déjà utilisés : l'option reste activée (013)" \
+    "$(R mt_club -e "SELECT param_value FROM parameters WHERE scope='global' AND param_key='pcn_enabled'")" 1
+check "club utilisateur repris du Challenge (013)" \
+    "$(R mt_club -e "SELECT param_value FROM parameters WHERE scope='global' AND param_key='default_club_id'")" 1
+check "indice PCN de la soirée conservé" \
+    "$(R mt_club -e "SELECT indice_pcn FROM sub_tournaments WHERE label='Soirée du 2 octobre'")" 1.50
+check "adhérent rattaché à la saison en cours (014)" \
+    "$(R mt_club -e "SELECT GROUP_CONCAT(p.name) FROM player_memberships m JOIN players p ON p.id = m.player_id WHERE m.season_year = IF(MONTH(CURDATE()) >= 9, YEAR(CURDATE()), YEAR(CURDATE()) - 1)")" DUPONT
 # La requête réelle du back : son échec vide la liste des joueurs.
 check "SELECT du back exploitable (p.club_member, p.is_relais)" \
-    "$(R mt_club -e 'SELECT COUNT(*) FROM players p WHERE p.is_relais = FALSE AND p.club_member = 0')" "$AV_P"
+    "$(R mt_club -e 'SELECT COUNT(*) FROM players p WHERE p.is_relais = FALSE AND p.club_member IN (0, 1)')" "$AV_P"
 
 # ---------------------------------------------------------------- 4. échec
 step "4. Migration en échec : pas enregistrée, donc retentée"

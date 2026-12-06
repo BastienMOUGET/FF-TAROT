@@ -66,17 +66,13 @@ import { AuthService } from '../../core/auth.service';
         <ng-container matColumnDef="status">
           <th mat-header-cell *matHeaderCellDef>Statut</th>
           <td mat-cell *matCellDef="let t">
-            <mat-chip [color]="statusColor(t.status)">{{ t.status }}</mat-chip>
+            <mat-chip [color]="statusColor(t.status)">{{ statusLabel(t.status) }}</mat-chip>
           </td>
-        </ng-container>
-        <ng-container matColumnDef="club">
-          <th mat-header-cell *matHeaderCellDef>Club</th>
-          <td mat-cell *matCellDef="let t">{{ t.club_name || '—' }}</td>
         </ng-container>
         <ng-container matColumnDef="actions">
           <th mat-header-cell *matHeaderCellDef></th>
           <td mat-cell *matCellDef="let t">
-            @if (auth.isAdmin()) {
+            @if (auth.isAdmin() && t.status !== 'closed') {
               <button
                 mat-icon-button
                 color="warn"
@@ -118,7 +114,7 @@ import { AuthService } from '../../core/auth.service';
     table { width: 100%; }
     .clickable { cursor: pointer; }
     .clickable:hover { background: #f5f5f5; }
-    mat-chip { text-transform: capitalize; }
+    mat-chip { text-transform: none; }
   `,
 })
 export class TournamentsListPage implements OnInit {
@@ -131,7 +127,7 @@ export class TournamentsListPage implements OnInit {
   tournaments = signal<Tournament[]>([]);
   loading = signal(true);
 
-  cols = ['code', 'name', 'date', 'status', 'club', 'actions'];
+  cols = ['code', 'name', 'date', 'status', 'actions'];
 
   ngOnInit(): void {
     this.refresh();
@@ -203,6 +199,11 @@ export class TournamentsListPage implements OnInit {
           ),
       });
     });
+  }
+
+  // Un Challenge est « en cours » jusqu'à sa clôture (migration 014).
+  statusLabel(s: TournamentStatus): string {
+    return s === 'closed' ? 'Clôturé' : 'En cours';
   }
 
   statusColor(s: TournamentStatus): 'primary' | 'accent' | 'warn' | undefined {

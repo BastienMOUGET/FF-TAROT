@@ -14,6 +14,7 @@ import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { PlacementMode, Round, SubTournament, TableResult } from '../../core/api.types';
 import { RelaisReplace } from '../../shared/relais-replace';
+import { AppSettings } from '../../core/app-settings.service';
 
 // Page d'un tournoi hebdomadaire (sub_tournament). C'est l'écran de pilotage
 // de la soirée : joueurs présents → mise en place → saisie par manche →
@@ -54,7 +55,7 @@ import { RelaisReplace } from '../../shared/relais-replace';
     } @else if (sub(); as s) {
       <h1>
         Tournoi {{ s.label }}
-        @if (+s.indice_pcn > 0) {
+        @if (settings.pcnEnabled() && +s.indice_pcn > 0) {
           <mat-chip class="ml">PCN {{ s.indice_pcn }}</mat-chip>
         }
         @if (isTeam(s)) {
@@ -277,9 +278,11 @@ import { RelaisReplace } from '../../shared/relais-replace';
               <a mat-flat-button color="primary" [routerLink]="['/sub-tournaments', s.id, 'ranking']">
                 <mat-icon>leaderboard</mat-icon> Classement général
               </a>
-              <a mat-button [routerLink]="['/sub-tournaments', s.id, 'pp-grid']">
-                <mat-icon>military_tech</mat-icon> Grille PP
-              </a>
+              @if (settings.pcnEnabled()) {
+                <a mat-button [routerLink]="['/sub-tournaments', s.id, 'pp-grid']">
+                  <mat-icon>military_tech</mat-icon> Grille PP
+                </a>
+              }
             </div>
           </div>
         </mat-card-content>
@@ -342,6 +345,7 @@ export class SubTournamentDetailPage implements OnInit {
   private router = inject(Router);
   private snack = inject(MatSnackBar);
   protected auth = inject(AuthService);
+  protected settings = inject(AppSettings);
 
   loading = signal(true);
   busy = signal(false);

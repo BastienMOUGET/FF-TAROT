@@ -69,6 +69,8 @@ par tous les installeurs du projet.
 | `010_neutral_movement_label.sql` | libellé du mouvement de base renommé « Mouvement de base (N fixe, S+1, E+2, O-2) », sans référence à une fédération ; décalages inchangés |
 | `011_team_player_orientation.sql` | `team_players.orientation` : consigne de position du tirage (N/S/E/O fixe, « Non Nord », NULL = aléatoire), respectée aussi par les manches formées par niveau |
 | `012_single_and_team_tournaments.sql` | `tournaments.kind` (challenge / single / team, `challenge` par défaut pour l'existant), `sub_tournaments.team_size` (2 ou 4), tables `squads` et `squad_players` (équipes des tournois par équipes) |
+| `013_pcn_option_and_user_club.sql` | paramètres globaux `pcn_enabled` (option « Calcul des PCN », `1` si un tournoi a déjà un indice PCN, sinon `0`) et `default_club_id` (club utilisateur, repris du club le plus présent s'il n'était pas réglé) ; aucune donnée modifiée |
+| `014_membership_seasons_and_challenge_closing.sql` | table `player_memberships` (adhésion d'un joueur par saison, désignée par son année de début), paramètre `season_start_month` (9 = septembre par défaut), adhérents actuels rattachés à la saison en cours ; colonne `tournaments.closed_at` (clôture d'un Challenge) |
 
 ### Interdit dans une migration
 

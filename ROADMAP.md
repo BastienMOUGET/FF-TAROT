@@ -22,6 +22,103 @@ bouton du bas, avec le nom facultatif, reste en place. Pas de migration.
 Parcours complet des tournois par équipes rejoué, équipes créées par le
 bouton du haut (actif seulement quand le bon nombre de joueurs est coché).
 
+### PCN en option, un seul club utilisateur, plus de Ligue ni de Comité
+
+Retour du 2026-12-06 : le logiciel, distribué gratuitement, ne s'adresse
+pas qu'aux clubs affiliés à la FFT. **Une migration :
+`013_pcn_option_and_user_club.sql`.** Installation par-dessus la
+précédente, sans perte de données.
+
+- **Option « Calcul des PCN »** (Administration › Paramètres), désactivée
+  par défaut. Désactivée : indice PCN à la création d'une soirée, puces
+  PCN, colonnes PCN et PP du classement, avertissement « PCN non
+  calculés », grille PP, export CSV et colonnes Pcn du Challenge masqués
+  (vue « Points / PC »). Rien n'est effacé ; le serveur calcule comme
+  avant. La migration la laisse **activée** sur une installation qui a
+  déjà un tournoi avec un indice PCN. Le mode de transmission des PCN
+  (périodicité, format) sera défini quand sa description sera connue.
+- **Un seul club utilisateur** : le « club par défaut » devient le club
+  de l'installation, attribué d'office aux nouveaux Challenges et
+  tournois ; plus de choix de club à la création, plus de colonne Club
+  dans les listes. S'il n'était pas réglé, la migration reprend le club
+  qui organise le plus de tournois. Les joueurs gardent leur club.
+  Le bandeau suit le réglage sans recharger la page.
+- **Plus de Ligue ni de Comité** à l'écran (fiche et liste des clubs) ;
+  les valeurs en base sont conservées.
+- **« Licence » au lieu de « Licence FFT »** (liste et fiche des
+  joueurs) : le numéro peut être une licence FFT ou un numéro propre au
+  club. **« Périodique » au lieu de « trimestriel »** dans la Notice : un
+  Challenge couvre une période (trimestre, saison…).
+- **Feuilles de marque** : quadrillage noir à l'écran (le gris fin
+  paraissait absent) ; impression inchangée.
+- **Logiciel gratuit** : mention « Développé par Bastien MOUGET avec le
+  club Petit Au Bout Belfortain » en bas du bandeau et dans la Notice
+  (« À propos ») ; lien de don au club PABB prêt, affiché dès que son
+  adresse sera renseignée (`environment.donationUrl`).
+
+#### Vérifié
+
+Migration 013 par le chemin de l'installeur Windows : base neuve (PCN
+désactivés, pas de club imposé), base peuplée avec PCN (option activée,
+club le plus présent repris, tournois inchangés), base sans PCN, club
+déjà réglé respecté, rejeu ; `tests/migrations.sh` complété. Interface :
+bascule de l'option dans l'Administration et effet sur le classement, le
+Challenge et la page du tournoi ; création d'un Challenge sans choix de
+club (club utilisateur attribué) ; parcours des tournois par équipes
+rejoué. Non-régression, PCN activés : impressions identiques à la
+v3.0.41 sauf la liste des Challenges (colonne Club retirée) et la Notice.
+Feuilles de marque contrôlées à l'écran de 67 % à 150 % de zoom.
+
+### Adhérents par saison, lecteur de cartes, Challenge de 52 tournois, clôture
+
+Retour du 2026-12-06. **Une migration :
+`014_membership_seasons_and_challenge_closing.sql`.** Installation
+par-dessus la précédente, sans perte de données.
+
+- **Adhésions par saison** : table `player_memberships` (joueur, année de
+  début de saison). Le début de la saison d'adhésion se règle dans
+  Administration › Paramètres (septembre par défaut ; janvier = année
+  civile). La fiche d'un joueur coche ses saisons, l'historique est
+  gardé ; l'onglet Joueurs affiche et filtre les adhérents d'une saison
+  choisie. La migration rattache les adhérents actuels à la saison en
+  cours ; `players.club_member` est conservé et tenu à jour.
+- **Lecteur de codes-barres** (option, désactivée par défaut) : champ
+  « Scanner une carte » sur « Joueurs présents » et « Équipes ». Un
+  lecteur USB tape le numéro puis Entrée ; la carte FFT porte 7 chiffres.
+  Joueur connu : coché (un second passage ne le décoche pas) ; numéro
+  inconnu : fiche de création avec le numéro. Comparaison sans zéros de
+  tête.
+- **Challenge de 52 tournois** : au-delà de 26 tournois (16 en vue
+  détaillée), l'impression se répartit en pages équilibrées, chacune avec
+  places, noms et totaux. Mesuré : 52 tournois = 2 pages de 26 (4 de 13 en
+  vue détaillée), chaque page tient en A4 paysage. L'écran est inchangé.
+- **Clôture d'un Challenge** : bouton « Clôturer le Challenge » avec double
+  confirmation ; date de clôture affichée et imprimée (« Classement
+  définitif »). Le serveur refuse alors l'ajout, l'import et le retrait de
+  tournoi ainsi que la suppression du Challenge ; un administrateur peut
+  le rouvrir. Une modification du Challenge ne change plus son statut (un
+  statut absent le remettait en « draft »). Liste des Challenges : statut
+  « En cours » / « Clôturé ».
+- **« Licence »** au lieu de « Licence FFT », **« périodique »** au lieu de
+  « trimestriel » (Notice).
+
+#### Vérifié
+
+Migration 014 par le chemin de l'installeur Windows (base neuve, base
+peuplée : adhérents rattachés à la saison en cours, joueurs inchangés,
+rejeu) ; `tests/migrations.sh` complété. API : 21 contrôles (saisons,
+filtres, ancien écran, début en janvier, import, clôture et ses refus,
+réouverture). Interface : 18 contrôles (scan connu, inconnu, option
+désactivée ; Paramètres, fiche, liste ; double confirmation de clôture,
+réouverture). Challenge de 52 tournois imprimé. Parcours des tournois par
+équipes et de l'option PCN rejoués. Non-régression, PCN activés :
+impressions identiques à la v3.0.41 sauf la liste des Challenges, la
+Notice et l'Administration (changements voulus).
+
+Incident sans rapport avec le code : les bases de test locales, rangées
+dans le dossier temporaire de Windows, ont perdu des fichiers de
+définition de tables (nettoyage du dossier) ; elles ont été recréées.
+
 ---
 
 ## ✅ v3.0.41 — Retardataire à la place d'un Relais, Challenge lisible, tournois simples et par équipes *(livré, 2026-11-29)*

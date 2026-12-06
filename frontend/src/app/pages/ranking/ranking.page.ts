@@ -19,6 +19,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
 
 import { ApiService } from '../../core/api.service';
+import { AppSettings } from '../../core/app-settings.service';
 import { SocketService } from '../../core/socket.service';
 import { RankingDetailEntry, RankingEntry, SquadRankingEntry } from '../../core/api.types';
 import { ClubLogo } from '../../shared/club-logo';
@@ -64,13 +65,15 @@ import { ClubLogo } from '../../shared/club-logo';
       <button mat-stroked-button (click)="mail()" title="Ouvre un brouillon Gmail, à compléter avec le PDF enregistré">
         <mat-icon>mail</mat-icon> Envoyer
       </button>
-      <button
-        mat-stroked-button
-        (click)="exportPcn()"
-        title="Fichier CSV au format du masque (licence, nom, prénom, PCN, PP)"
-      >
-        <mat-icon>table_view</mat-icon> Export CSV
-      </button>
+      @if (settings.pcnEnabled()) {
+        <button
+          mat-stroked-button
+          (click)="exportPcn()"
+          title="Fichier CSV au format du masque (licence, nom, prénom, PCN, PP)"
+        >
+          <mat-icon>table_view</mat-icon> Export CSV
+        </button>
+      }
     </div>
 
     <mat-card class="head">
@@ -263,6 +266,7 @@ export class RankingPage implements OnInit, OnDestroy {
   private location = inject(Location);
   protected socket = inject(SocketService);
   private snack = inject(MatSnackBar);
+  protected settings = inject(AppSettings);
 
   loading = signal(true);
   ranking = signal<RankingEntry[]>([]);
@@ -283,7 +287,10 @@ export class RankingPage implements OnInit, OnDestroy {
   // Aucun PCN attribué alors que des joueurs sont classés : l'indice PCN du
   // tournoi vaut 0 (retour terrain n°13 : « les PCN ne sont pas calculés »).
   noPcn = computed(
-    () => !this.throughRound() && this.ranking().every((r) => Number(r.pcn) === 0)
+    () =>
+      this.settings.pcnEnabled() &&
+      !this.throughRound() &&
+      this.ranking().every((r) => Number(r.pcn) === 0)
   );
   hasPenalties = computed(() =>
     this.ranking().some((r) => Number(r.total) !== Number(r.total_general))
@@ -295,8 +302,8 @@ export class RankingPage implements OnInit, OnDestroy {
     ...this.detailRounds().map((r) => 'm' + r.round_number),
     ...(this.hasPenalties() ? ['total'] : []),
     'general',
-    'pcn',
-    'pp',
+    // Option « Calcul des PCN » (Administration → Paramètres, 013).
+    ...(this.settings.pcnEnabled() ? ['pcn', 'pp'] : []),
   ]);
 
   // Score du joueur sur la i-ème manche affichée.

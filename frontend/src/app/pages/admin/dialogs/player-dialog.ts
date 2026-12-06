@@ -17,11 +17,14 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 
 import { ApiService } from '../../../core/api.service';
+import { AppSettings } from '../../../core/app-settings.service';
 import { Club, Player } from '../../../core/api.types';
 import { matchPlayers } from './player-match';
 
 export interface PlayerDialogData {
   player?: Player;
+  // Création depuis un scan de carte : numéro de licence déjà connu.
+  licence?: string;
 }
 
 @Component({
@@ -43,7 +46,7 @@ export interface PlayerDialogData {
     <mat-dialog-content>
       <form [formGroup]="form" class="form">
         <mat-form-field appearance="outline">
-          <mat-label>Licence FFT (optionnel)</mat-label>
+          <mat-label>N° de licence — FFT ou propre au club (optionnel)</mat-label>
           <input matInput formControlName="licence" />
         </mat-form-field>
         <div class="row2">
@@ -113,9 +116,16 @@ export interface PlayerDialogData {
             <input matInput type="number" formControlName="birth_year" />
           </mat-form-field>
         </div>
-        <mat-checkbox formControlName="club_member">
-          Adhérent du club
-        </mat-checkbox>
+        <!-- Adhésion par saison (migration 014) : la saison en cours en tête,
+             puis les précédentes ; l'historique est conservé. -->
+        <div class="seasons">
+          <div class="seasons-label">Adhérent du club pour la saison</div>
+          @for (y of seasonChoices(); track y) {
+            <mat-checkbox [checked]="seasons().has(y)" (change)="toggleSeason(y, $event.checked)">
+              {{ settings.seasonLabel(y) }}{{ y === settings.currentSeason() ? ' (en cours)' : '' }}
+            </mat-checkbox>
+          }
+        </div>
         @if (errorMsg()) {
           <p class="err">
             <mat-icon>error_outline</mat-icon>
@@ -141,6 +151,7 @@ export interface PlayerDialogData {
       display: flex;
       flex-direction: column;
       gap: 4px;
+      padding-top: 8px;
       min-width: 480px;
     }
     .row2 {
@@ -164,6 +175,8 @@ export interface PlayerDialogData {
     .dup mat-icon { flex: 0 0 auto; }
     .dup-same { flex-direction: row; align-items: flex-start; gap: 8px; background: #fdecea; color: #b71c1c; }
     .dup-similar { background: #fff4e5; color: #8a4b00; }
+    .seasons { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin: 4px 0 8px; }
+    .seasons-label { width: 100%; font-size: 0.9em; color: #616161; }
     .err {
       color: #d32f2f;
       display: flex;
@@ -176,6 +189,24 @@ export interface PlayerDialogData {
 export class PlayerDialog implements OnInit {
   data = inject<PlayerDialogData>(MAT_DIALOG_DATA);
   ref = inject<MatDialogRef<PlayerDialog>>(MatDialogRef);
+  protected settings = inject(AppSettings);
+
+  // Saisons d'adhésion cochées (années de début).
+  seasons = signal<Set<number>>(new Set());
+  seasonChoices = computed(() => {
+    const cur = this.settings.currentSeason();
+    const all = new Set<number>([cur + 1, cur, cur - 1, cur - 2, ...this.seasons()]);
+    return [...all].sort((a, b) => b - a);
+  });
+
+  toggleSeason(y: number, on: boolean): void {
+    this.seasons.update((s) => {
+      const n = new Set(s);
+      if (on) n.add(y);
+      else n.delete(y);
+      return n;
+    });
+  }
   private fb = inject(FormBuilder);
   private api = inject(ApiService);
 
@@ -210,7 +241,6 @@ export class PlayerDialog implements OnInit {
     category: [''],
     gender: [null as 'M' | 'F' | null],
     birth_year: [null as number | null],
-    club_member: [false],
   });
 
   ngOnInit(): void {
@@ -234,15 +264,20 @@ export class PlayerDialog implements OnInit {
         category: p.category || '',
         gender: p.gender,
         birth_year: p.birth_year,
-        club_member: p.club_member,
       });
+      this.seasons.set(
+        new Set((p.member_seasons ?? '').split(',').filter((x) => x).map((x) => Number(x)))
+      );
+    } else if (this.data.licence) {
+      this.form.patchValue({ licence: this.data.licence });
     }
   }
 
   submit(): void {
     if (this.form.invalid) return;
     const v = this.form.getRawValue();
-    const data: Partial<Player> = {
+    const seasons = [...this.seasons()].sort();
+    const data = {
       licence: v.licence || null,
       name: v.name,
       firstname: v.firstname,
@@ -250,8 +285,9 @@ export class PlayerDialog implements OnInit {
       category: v.category || null,
       gender: v.gender,
       birth_year: v.birth_year,
-      club_member: v.club_member,
-    };
+      club_member: seasons.includes(this.settings.currentSeason()),
+      member_seasons: seasons,
+    } as unknown as Partial<Player>;
     this.saving.set(true);
     this.errorMsg.set(null);
     const obs = this.data.player

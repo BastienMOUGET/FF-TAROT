@@ -25,6 +25,8 @@ import { Pair, Player, RoundSeat, Seat, Team } from '../../core/api.types';
 
 import { PlayerDialog } from '../admin/dialogs/player-dialog';
 import { RelaisReplace } from '../../shared/relais-replace';
+import { ScanCard } from '../../shared/scan-card';
+import { AppSettings } from '../../core/app-settings.service';
 import { DrawnSeat, Orientation, drawSeats } from './seat-draw';
 
 @Component({
@@ -44,6 +46,7 @@ import { DrawnSeat, Orientation, drawSeats } from './seat-draw';
     MatSnackBarModule,
     MatDialogModule,
     RelaisReplace,
+    ScanCard,
   ],
   template: `
     <button type="button" class="back" (click)="goBack()">
@@ -116,6 +119,9 @@ import { DrawnSeat, Orientation, drawSeats } from './seat-draw';
             <mat-icon>person_add</mat-icon> Nouveau joueur
           </button>
         } @else {
+          @if (settings.barcodeEnabled()) {
+            <app-scan-card [players]="players()" (found)="onScanFound($event)" (unknown)="openNewPlayer($event)" />
+          }
           <mat-form-field appearance="outline" class="full search">
             <mat-label>Filtrer</mat-label>
             <input
@@ -482,6 +488,7 @@ export class TeamsPage implements OnInit {
   private fb = inject(FormBuilder);
   private snack = inject(MatSnackBar);
   private dialog = inject(MatDialog);
+  protected settings = inject(AppSettings);
 
   subTournamentId = signal(0);
   players = signal<Player[]>([]);
@@ -853,8 +860,19 @@ export class TeamsPage implements OnInit {
     this.location.back();
   }
 
-  openNewPlayer(): void {
-    const ref = this.dialog.open(PlayerDialog, { data: {} });
+  // Carte scannée d'un joueur connu : il est coché (jamais décoché par un
+  // second passage de la carte).
+  onScanFound(p: Player): void {
+    if (!this.selectablePlayers().some((x) => x.id === p.id)) {
+      this.snack.open(`${p.name} ${p.firstname} est déjà inscrit`, 'Fermer', { duration: 2500 });
+      return;
+    }
+    if (!this.drawSelection().has(p.id)) this.toggleDraw(p.id);
+  }
+
+  // `licence` : numéro lu sur une carte inconnue, repris dans la fiche.
+  openNewPlayer(licence?: string): void {
+    const ref = this.dialog.open(PlayerDialog, { data: licence ? { licence } : {} });
     ref.afterClosed().subscribe((created: Player | undefined) => {
       if (!created) return;
       this.players.update((list) => [...list, created]);

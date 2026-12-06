@@ -16,26 +16,12 @@ export interface LoginResponse {
   user: User;
 }
 
-export interface Ligue {
-  id: number;
-  code: string;
-  name: string;
-  created_at: string;
-}
-
-export interface Comite {
-  id: number;
-  code: string;
-  name: string;
-  ligue_id: number | null;
-  ligue_code?: string | null;
-  ligue_name?: string | null;
-}
-
 export interface Club {
   id: number;
   code: string;
   name: string;
+  // Héritage du schéma : plus affichés (un seul club utilisateur, sans
+  // Ligue ni Comité), mais conservés en base.
   comite_id: number | null;
   comite_code?: string | null;
   comite_name?: string | null;
@@ -57,6 +43,8 @@ export interface Player {
   gender: 'M' | 'F' | null;
   birth_year: number | null;
   club_member: boolean;
+  // Saisons d'adhésion (année de début), « 2025,2026 » (migration 014).
+  member_seasons?: string | null;
 }
 
 // Réponse 409 de DELETE /api/players/:id quand le joueur est engagé quelque
@@ -116,6 +104,8 @@ export interface Tournament {
   comite_name?: string | null;
   challenge_mode: 'place' | 'raw';
   // Nature (migration 012) : Challenge, tournoi simple, tournoi par équipes.
+  // Date de clôture du Challenge (statut 'closed'), migration 014.
+  closed_at?: string | null;
   kind?: TournamentKind;
 }
 
@@ -216,6 +206,9 @@ export type PlacementMode = 'movement' | 'level' | 'level_last';
 export interface Settings {
   rounds_default?: string | null;
   default_club_id?: string | null;
+  pcn_enabled?: string | null;
+  season_start_month?: string | null;
+  barcode_enabled?: string | null;
   [key: string]: string | null | undefined;
 }
 

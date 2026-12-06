@@ -25,7 +25,7 @@ import { environment } from '../../../environments/environment';
       <mat-card-content>
         <p class="lead">
           PABB90 gère les soirées de tarot du club : un <strong>Challenge</strong>
-          couvre un trimestre, il contient un <strong>Tournoi</strong> par
+          couvre une période (un trimestre, une saison…), il contient un <strong>Tournoi</strong> par
           soirée, et chaque tournoi se joue en plusieurs <strong>manches</strong>
           (4 par défaut au club) et en <strong>donnes libres</strong>.
           Version {{ version }}.
@@ -39,14 +39,18 @@ import { environment } from '../../../environments/environment';
             apparaît en bas du bandeau et sur les classements imprimés.
           </li>
           <li>
-            <strong>Choisir le club par défaut</strong> — Administration, onglet
-            Paramètres. Son nom s'affiche en haut du bandeau et il est
-            présélectionné à la création d'un challenge. C'est aussi là que se
-            règle le nombre de manches par défaut.
+            <strong>Choisir le club utilisateur</strong> — Administration,
+            onglet Paramètres. Le logiciel sert un seul club : son nom
+            s'affiche en haut du bandeau et il est attribué d'office à chaque
+            Challenge ou tournoi. C'est aussi là que se règlent le nombre de
+            manches par défaut et l'option <strong>Calcul des PCN</strong>,
+            réservée aux clubs affiliés à la FFT (désactivée par défaut :
+            indice PCN, colonnes PCN et PP, grille PP et export masqués).
           </li>
           <li>
             <strong>Importer les joueurs</strong> — Administration, onglet
-            Joueurs, « Importer une liste ». Un fichier CSV avec la licence et
+            Joueurs, « Importer une liste ». Un fichier CSV avec le numéro de
+            licence (FFT ou propre au club) et
             le nom suffit. La case « adhérent » se coche dans la fiche du
             joueur.
           </li>
@@ -57,10 +61,10 @@ import { environment } from '../../../environments/environment';
           </li>
         </ol>
 
-        <h2>Au début du trimestre</h2>
+        <h2>Au début de la période</h2>
         <p>
           Écran Challenges, bouton « Nouveau Challenge » : un code, un nom, le
-          club, une date. C'est lui qui portera le classement trimestriel.
+          club, une date. C'est lui qui portera le classement périodique.
         </p>
 
         <h2>Le soir d'un tournoi</h2>
@@ -230,6 +234,32 @@ import { environment } from '../../../environments/environment';
           challenge.
         </p>
 
+        <h2>Adhérents, cartes de licence et fin d'un Challenge</h2>
+        <p>
+          <strong>Adhérents par saison</strong> — dans Administration ›
+          Paramètres, on règle le mois où commence la saison d'adhésion
+          (septembre par défaut). La fiche d'un joueur porte une case par
+          saison : l'historique est conservé d'une année sur l'autre. Dans
+          l'onglet Joueurs, on choisit la saison affichée et on peut ne
+          montrer que ses adhérents.
+        </p>
+        <p>
+          <strong>Lecteur de codes-barres</strong> — option à activer dans
+          Paramètres. Un champ « Scanner une carte » apparaît sur les pages
+          « Joueurs présents » et « Équipes » : passer la carte (code de 7
+          chiffres des cartes FFT, ou numéro propre au club) coche le joueur ;
+          un numéro inconnu ouvre la fiche de création, numéro déjà rempli.
+        </p>
+        <p>
+          <strong>Clôturer un Challenge</strong> — quand il est terminé,
+          bouton « Clôturer le Challenge » sur sa page, avec double
+          confirmation. Son classement devient définitif : plus d'ajout,
+          d'import ni de retrait de tournoi. Il reste consultable et
+          imprimable, et un administrateur peut le rouvrir en cas d'erreur.
+          Au-delà de 26 tournois, son classement s'imprime sur plusieurs
+          pages, avec les noms et les totaux sur chacune.
+        </p>
+
         <h2>Tournois simples et tournois par équipes</h2>
         <p>
           Le menu de gauche a trois entrées. <strong>Challenges</strong> ne
@@ -295,7 +325,8 @@ import { environment } from '../../../environments/environment';
           </dd>
           <dt>Exporter les PCN ?</dt>
           <dd>
-            Le bouton <strong>Export CSV</strong>, sur le classement général
+            Avec l'option <strong>Calcul des PCN</strong> activée
+            (Administration › Paramètres), le bouton <strong>Export CSV</strong>, sur le classement général
             du tournoi, produit un CSV (licence, nom, prénom, Pcn, Pp) : son
             contenu se colle dans la feuille « Masque » du classeur de
             challenge. L'application n'envoie rien elle-même : le fichier se
@@ -393,6 +424,17 @@ import { environment } from '../../../environments/environment';
           dans le fichier INSTALL.md du projet.
         </p>
 
+        <h2>À propos</h2>
+        <p>
+          PABB90 est un logiciel gratuit. {{ credits }}.
+          @if (donationUrl) {
+            <span class="no-print">
+              Pour soutenir le club PABB :
+              <a [href]="donationUrl" target="_blank" rel="noopener">faire un don</a>.
+            </span>
+          }
+        </p>
+
         <h2>Un problème, une idée ?</h2>
         <p class="no-print">
           Les remarques se déposent sur la page des tickets du projet, elles y
@@ -437,6 +479,8 @@ import { environment } from '../../../environments/environment';
 })
 export class HelpPage {
   version = environment.appVersion;
+  credits = environment.credits;
+  donationUrl = environment.donationUrl;
   issuesUrl = 'https://github.com/BastienMOUGET/FF-TAROT/issues/new';
 
   print(): void {

@@ -12,7 +12,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 
 import { ApiService } from '../../../core/api.service';
-import { Club, Comite } from '../../../core/api.types';
+import { Club } from '../../../core/api.types';
 
 @Component({
   selector: 'app-club-dialog',
@@ -36,17 +36,6 @@ import { Club, Comite } from '../../../core/api.types';
         <mat-form-field appearance="outline">
           <mat-label>Nom</mat-label>
           <input matInput formControlName="name" maxlength="150" />
-        </mat-form-field>
-        <mat-form-field appearance="outline">
-          <mat-label>Comité</mat-label>
-          <mat-select formControlName="comite_id">
-            <mat-option [value]="null">— aucun —</mat-option>
-            @for (c of comites(); track c.id) {
-              <mat-option [value]="c.id">
-                {{ c.name }} ({{ c.code }})
-              </mat-option>
-            }
-          </mat-select>
         </mat-form-field>
         @if (data?.club) {
           <div class="logo-block">
@@ -103,20 +92,20 @@ export class ClubDialog implements OnInit {
   private fb = inject(FormBuilder);
   private api = inject(ApiService);
 
-  comites = signal<Comite[]>([]);
   saving = signal(false);
   errorMsg = signal<string | null>(null);
 
   form = this.fb.nonNullable.group({
     code: [this.data?.club?.code || '', [Validators.required]],
     name: [this.data?.club?.name || '', [Validators.required]],
+    // Plus de Ligue ni de Comité à l'écran : la valeur déjà en base est
+    // renvoyée telle quelle, pour ne rien effacer.
     comite_id: [this.data?.club?.comite_id ?? null as number | null],
   });
 
   logo = signal<string | null>(null);
 
   ngOnInit(): void {
-    this.api.comites().subscribe((c) => this.comites.set(c));
     // Le logo n'est pas dans la liste des clubs : on va le chercher.
     if (this.data?.club) {
       this.api.club(this.data.club.id).subscribe((c) => this.logo.set(c.logo || null));

@@ -6,8 +6,42 @@ import Amalgame.Json
 // Module players — CRUD + recherche (search/club_id/licence), LEFT JOIN clubs.
 public class ModPlayers {
 
+    // Saison d'adhésion en cours, désignée par son année de début (migration
+    // 014) : avec un début en septembre, la saison 2026 va de septembre 2026
+    // à août 2027. MAX() garantit une ligne même sans paramètre (septembre).
+    public static string CurrentSeasonSql() {
+        return "(SELECT IF(MONTH(CURDATE()) >= COALESCE(MAX(CAST(param_value AS UNSIGNED)), 9), YEAR(CURDATE()), YEAR(CURDATE()) - 1) FROM parameters WHERE scope = 'global' AND tournament_id IS NULL AND param_key = 'season_start_month')"
+    }
+
+    // « Adhérent » = adhérent de la saison en cours ; member_seasons = toutes
+    // ses saisons d'adhésion (« 2025,2026 »), pour l'historique.
     static string SELECT_BASE() {
-        return "SELECT p.id, p.licence, p.name, p.firstname, p.club_id, p.category, p.gender, p.birth_year, p.created_at, c.code AS club_code, c.name AS club_name, p.club_member FROM players p LEFT JOIN clubs c ON c.id = p.club_id"
+        return "SELECT p.id, p.licence, p.name, p.firstname, p.club_id, p.category, p.gender, p.birth_year, p.created_at, c.code AS club_code, c.name AS club_name, EXISTS(SELECT 1 FROM player_memberships m WHERE m.player_id = p.id AND m.season_year = " + ModPlayers.CurrentSeasonSql() + ") AS club_member, (SELECT GROUP_CONCAT(m2.season_year ORDER BY m2.season_year SEPARATOR ',') FROM player_memberships m2 WHERE m2.player_id = p.id) AS member_seasons FROM players p LEFT JOIN clubs c ON c.id = p.club_id"
+    }
+
+    // Adhésion à la saison en cours, posée ou retirée ; players.club_member
+    // suit (colonne historique, gardée à jour).
+    static bool SetCurrentMember(Db db, string pid, bool member) {
+        if (member) {
+            if (!db.Exec("INSERT IGNORE INTO player_memberships (player_id, season_year) SELECT ?, " + ModPlayers.CurrentSeasonSql(), Db.P1(pid))) { return false }
+        } else {
+            if (!db.Exec("DELETE FROM player_memberships WHERE player_id = ? AND season_year = " + ModPlayers.CurrentSeasonSql(), Db.P1(pid))) { return false }
+        }
+        return true
+    }
+
+    // Toutes les saisons d'adhésion d'un joueur, remplacées par la liste
+    // fournie (fiche du joueur : saisons cochées).
+    static bool SetSeasons(Db db, string pid, JsonValue seasons) {
+        if (!db.Exec("DELETE FROM player_memberships WHERE player_id = ?", Db.P1(pid))) { return false }
+        for k in 0..seasons.Length() {
+            let v: JsonValue = seasons.At(k)
+            if (!v.IsInt()) { continue }
+            let y: int = v.AsInt()
+            if (y < 1900 || y > 2200) { continue }
+            if (!db.Exec("INSERT IGNORE INTO player_memberships (player_id, season_year) VALUES (?, ?)", Db.P2(pid, String.FromInt(y)))) { return false }
+        }
+        return db.Exec("UPDATE players SET club_member = EXISTS(SELECT 1 FROM player_memberships m WHERE m.player_id = players.id AND m.season_year = " + ModPlayers.CurrentSeasonSql() + ") WHERE id = ?", Db.P1(pid))
     }
 
     public static JsonValue Row(List<string> r) {
@@ -24,6 +58,7 @@ public class ModPlayers {
         o.AppendEntry("club_code", J.CellStrN(r.Get(9)))
         o.AppendEntry("club_name", J.CellStrN(r.Get(10)))
         o.AppendEntry("club_member", J.CellBool(r.Get(11)))
+        o.AppendEntry("member_seasons", J.CellStrN(r.Get(12)))
         return o
     }
 
@@ -32,6 +67,7 @@ public class ModPlayers {
         let clubId: string = ctx.QueryParam("club_id")
         let search: string = ctx.QueryParam("search")
         let member: string = ctx.QueryParam("club_member")
+        let season: string = ctx.QueryParam("season")
 
         let conds: List<string> = new List<string>()
         let params: List<string> = new List<string>()
@@ -46,8 +82,15 @@ public class ModPlayers {
             conds.Add("p.club_id = ?")
             params.Add(clubId)
         }
+        // Adhérents d'une saison donnée (?season=2025), sinon de la saison
+        // en cours.
         if (member == "1" || member == "true") {
-            conds.Add("p.club_member = TRUE")
+            if (String.Length(season) > 0) {
+                conds.Add("EXISTS(SELECT 1 FROM player_memberships m WHERE m.player_id = p.id AND m.season_year = ?)")
+                params.Add(season)
+            } else {
+                conds.Add("EXISTS(SELECT 1 FROM player_memberships m WHERE m.player_id = p.id AND m.season_year = " + ModPlayers.CurrentSeasonSql() + ")")
+            }
         }
         if (String.Length(search) > 0) {
             conds.Add("(p.name LIKE ? OR p.firstname LIKE ? OR p.licence LIKE ?)")
@@ -220,7 +263,14 @@ public class ModPlayers {
 
         let ok: bool = db.Exec(ins.Sql("players"), ins.Params())
         if (!ok) { return HttpErr.FromDb(db.LastError()) }
-        let resp: HttpResponse = ModPlayers.Refetch(db, db.LastInsertId())
+        let newId: int = db.LastInsertId()
+        let pidS: string = String.FromInt(newId)
+        let seasonsV: JsonValue = b.Get("member_seasons")
+        var okM: bool = true
+        if (seasonsV.IsArray()) { okM = ModPlayers.SetSeasons(db, pidS, seasonsV) }
+        else { okM = ModPlayers.SetCurrentMember(db, pidS, Fld.BoolTo01(b, "club_member") == "1") }
+        if (!okM) { return HttpErr.FromDb(db.LastError()) }
+        let resp: HttpResponse = ModPlayers.Refetch(db, newId)
         return resp.Status(201)
     }
 
@@ -266,6 +316,13 @@ public class ModPlayers {
         let ok: bool = db.Exec(upd.Sql("players"), upd.ParamsWithId(id))
         if (!ok) { return HttpErr.FromDb(db.LastError()) }
         if (db.Changes() == 0 && !db.ExistsById("players", id)) { return HttpErr.NotFound() }
+        // Saisons cochées dans la fiche ; à défaut (ancien écran), la case
+        // « adhérent » vaut pour la saison en cours.
+        let seasonsU: JsonValue = b.Get("member_seasons")
+        var okU: bool = true
+        if (seasonsU.IsArray()) { okU = ModPlayers.SetSeasons(db, id, seasonsU) }
+        else { okU = ModPlayers.SetCurrentMember(db, id, Fld.BoolTo01(b, "club_member") == "1") }
+        if (!okU) { return HttpErr.FromDb(db.LastError()) }
         return ModPlayers.Refetch(db, String.ToInt(id))
     }
 
@@ -354,6 +411,9 @@ public class ModPlayers {
             ins.Set("club_member", Fld.BoolTo01(p, "club_member"))
             let ok: bool = db.Exec(ins.Sql("players"), ins.Params())
             if (!ok) { db.Rollback() return HttpErr.FromDb(db.LastError()) }
+            if (Fld.BoolTo01(p, "club_member") == "1") {
+                if (!ModPlayers.SetCurrentMember(db, String.FromInt(db.LastInsertId()), true)) { db.Rollback() return HttpErr.FromDb(db.LastError()) }
+            }
             created = created + 1
         }
         db.Commit()

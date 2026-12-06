@@ -584,6 +584,7 @@ public class ModRanking {
         let tid: string = ctx.Param("tournamentId")
         let trows: List<List<string>> = db.Rows("SELECT id FROM tournaments WHERE id = ?", Db.P1(tid))
         if (trows.Count() == 0) { return HttpErr.NotFound() }
+        if (ModTournaments.IsClosed(db, tid)) { return HttpErr.BadRequest(ModTournaments.ClosedMessage()) }
         let pr: JsonResult = Json.Parse(ctx.Body)
         if (!pr.Ok) { return HttpErr.BadRequest("JSON invalide") }
         let b: JsonValue = pr.Value

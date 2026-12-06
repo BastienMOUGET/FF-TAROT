@@ -93,6 +93,7 @@ public class ModSubTournaments {
         if (rc == 403) { return HttpErr.Forbidden() }
 
         let tid: string = ctx.Param("tournamentId")
+        if (ModTournaments.IsClosed(db, tid)) { return HttpErr.BadRequest(ModTournaments.ClosedMessage()) }
         let pr: JsonResult = Json.Parse(ctx.Body)
         if (!pr.Ok) { return HttpErr.BadRequest("JSON invalide") }
         let b: JsonValue = pr.Value
@@ -141,6 +142,11 @@ public class ModSubTournaments {
         if (rc == 403) { return HttpErr.Forbidden() }
 
         let id: string = ctx.Param("id")
+        let parent: List<List<string>> = db.Rows("SELECT tournament_id FROM sub_tournaments WHERE id = ?", Db.P1(id))
+        if (parent.Count() > 0) {
+            let pa0: List<string> = parent.Get(0)
+            if (ModTournaments.IsClosed(db, pa0.Get(0))) { return HttpErr.BadRequest(ModTournaments.ClosedMessage()) }
+        }
         let ok: bool = db.Exec("DELETE FROM sub_tournaments WHERE id = ?", Db.P1(id))
         if (!ok) { return HttpErr.FromDb(db.LastError()) }
         if (db.Changes() == 0) { return HttpErr.NotFound() }

@@ -7,7 +7,7 @@ import Amalgame.Json
 public class ModTournaments {
 
     static string SELECT_BASE() {
-        return "SELECT t.id, t.code, t.name, t.date, t.type, t.status, t.current_round, t.coef_default, t.club_id, t.comite_id, t.created_at, cl.code AS club_code, cl.name AS club_name, co.code AS comite_code, co.name AS comite_name, t.challenge_mode, t.kind FROM tournaments t LEFT JOIN clubs cl ON cl.id = t.club_id LEFT JOIN comites co ON co.id = t.comite_id"
+        return "SELECT t.id, t.code, t.name, t.date, t.type, t.status, t.current_round, t.coef_default, t.club_id, t.comite_id, t.created_at, cl.code AS club_code, cl.name AS club_name, co.code AS comite_code, co.name AS comite_name, t.challenge_mode, t.kind, t.closed_at FROM tournaments t LEFT JOIN clubs cl ON cl.id = t.club_id LEFT JOIN comites co ON co.id = t.comite_id"
     }
 
     public static JsonValue Row(List<string> r) {
@@ -29,6 +29,7 @@ public class ModTournaments {
         o.AppendEntry("comite_name", J.CellStrN(r.Get(14)))
         o.AppendEntry("challenge_mode", J.CellStr(r.Get(15)))
         o.AppendEntry("kind", J.CellStr(r.Get(16)))
+        o.AppendEntry("closed_at", J.CellStrN(r.Get(17)))
         return o
     }
 
@@ -130,7 +131,15 @@ public class ModTournaments {
         upd.Set("name", Fld.Str(b, "name"))
         if (Fld.HasStr(b, "date")) { upd.Set("date", Fld.Str(b, "date")) } else { upd.SetNull("date") }
         if (Fld.HasStr(b, "type")) { upd.Set("type", Fld.Str(b, "type")) } else { upd.Set("type", "libre") }
-        if (Fld.HasStr(b, "status")) { upd.Set("status", Fld.Str(b, "status")) } else { upd.Set("status", "draft") }
+        // Statut : la clôture et la réouverture passent par /close et
+        // /reopen (double confirmation à l'écran) ; une modification ne
+        // clôture ni ne rouvre jamais un Challenge, et un statut absent ne le
+        // remet plus en « draft ».
+        let curSt: List<List<string>> = db.Rows("SELECT status FROM tournaments WHERE id = ?", Db.P1(id))
+        if (curSt.Count() == 0) { return HttpErr.NotFound() }
+        let cs0: List<string> = curSt.Get(0)
+        let wasClosed: bool = cs0.Get(0) == "closed"
+        if (Fld.HasStr(b, "status") && !wasClosed && Fld.Str(b, "status") != "closed") { upd.Set("status", Fld.Str(b, "status")) }
         upd.Set("current_round", Fld.IntOr(b, "current_round", "0"))
         upd.Set("coef_default", Fld.NumOr(b, "coef_default", "1.0"))
         if (Fld.HasInt(b, "club_id")) { upd.Set("club_id", Fld.IntStr(b, "club_id")) } else { upd.SetNull("club_id") }
@@ -143,12 +152,51 @@ public class ModTournaments {
         return ModTournaments.Refetch(db, String.ToInt(id))
     }
 
+    // Vrai si le Challenge (tournoi parent) est clôturé (migration 014).
+    public static bool IsClosed(Db db, string tid) {
+        let rows: List<List<string>> = db.Rows("SELECT status FROM tournaments WHERE id = ?", Db.P1(tid))
+        if (rows.Count() == 0) { return false }
+        let r0: List<string> = rows.Get(0)
+        return r0.Get(0) == "closed"
+    }
+
+    public static string ClosedMessage() {
+        return "Ce Challenge est clôturé : rouvrez-le d'abord (page du Challenge) pour le modifier."
+    }
+
+    // POST /api/tournaments/:id/close (admin) — clôture d'un Challenge
+    // terminé : plus d'ajout, d'import ni de retrait de tournoi, plus de
+    // suppression ; ses classements restent consultables et imprimables.
+    public static HttpResponse Close(WebContext ctx, Db db) {
+        let rc: int = Auth.CheckRole(ctx, "admin")
+        if (rc == 401) { return HttpErr.Unauthorized() }
+        if (rc == 403) { return HttpErr.Forbidden() }
+        let id: string = ctx.Param("id")
+        if (!db.ExistsById("tournaments", id)) { return HttpErr.NotFound() }
+        let ok: bool = db.Exec("UPDATE tournaments SET status = 'closed', closed_at = NOW() WHERE id = ? AND status <> 'closed'", Db.P1(id))
+        if (!ok) { return HttpErr.FromDb(db.LastError()) }
+        return ModTournaments.Refetch(db, String.ToInt(id))
+    }
+
+    // POST /api/tournaments/:id/reopen (admin) — annule une clôture.
+    public static HttpResponse Reopen(WebContext ctx, Db db) {
+        let rc: int = Auth.CheckRole(ctx, "admin")
+        if (rc == 401) { return HttpErr.Unauthorized() }
+        if (rc == 403) { return HttpErr.Forbidden() }
+        let id: string = ctx.Param("id")
+        if (!db.ExistsById("tournaments", id)) { return HttpErr.NotFound() }
+        let ok: bool = db.Exec("UPDATE tournaments SET status = 'open', closed_at = NULL WHERE id = ? AND status = 'closed'", Db.P1(id))
+        if (!ok) { return HttpErr.FromDb(db.LastError()) }
+        return ModTournaments.Refetch(db, String.ToInt(id))
+    }
+
     public static HttpResponse Remove(WebContext ctx, Db db) {
         let rc: int = Auth.CheckRole(ctx, "admin")
         if (rc == 401) { return HttpErr.Unauthorized() }
         if (rc == 403) { return HttpErr.Forbidden() }
 
         let id: string = ctx.Param("id")
+        if (ModTournaments.IsClosed(db, id)) { return HttpErr.BadRequest(ModTournaments.ClosedMessage()) }
         let ok: bool = db.Exec("DELETE FROM tournaments WHERE id = ?", Db.P1(id))
         if (!ok) { return HttpErr.FromDb(db.LastError()) }
         if (db.Changes() == 0) { return HttpErr.NotFound() }

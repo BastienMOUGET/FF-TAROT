@@ -8,7 +8,6 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDatepickerModule } from '@angular/material/datepicker';
-import { MatSelectModule } from '@angular/material/select';
 import { provideNativeDateAdapter } from '@angular/material/core';
 
 import { ApiService } from '../../core/api.service';
@@ -23,7 +22,6 @@ import { Club } from '../../core/api.types';
     MatInputModule,
     MatButtonModule,
     MatDatepickerModule,
-    MatSelectModule,
   ],
   providers: [provideNativeDateAdapter()],
   template: `
@@ -37,15 +35,6 @@ import { Club } from '../../core/api.types';
         <mat-form-field appearance="outline" class="full">
           <mat-label>Nom</mat-label>
           <input matInput formControlName="name" />
-        </mat-form-field>
-        <mat-form-field appearance="outline" class="full">
-          <mat-label>Club</mat-label>
-          <mat-select formControlName="club_id">
-            <mat-option [value]="null">— aucun —</mat-option>
-            @for (c of clubs(); track c.id) {
-              <mat-option [value]="c.id">{{ c.name }} ({{ c.code }})</mat-option>
-            }
-          </mat-select>
         </mat-form-field>
         <mat-form-field appearance="outline" class="full">
           <mat-label>Date</mat-label>
@@ -87,9 +76,9 @@ export class TournamentDialog implements OnInit {
     date: [null as Date | null],
   });
 
-  // Le club du challenge apparaît sur ses classements (nom + logo). S'il
-  // n'y a qu'un club en base — le cas d'un club qui gère ses propres
-  // soirées — il est présélectionné.
+  // Un seul club utilisateur par installation (migration 013) : il n'est
+  // plus demandé, le club des Paramètres est attribué d'office (son nom et
+  // son logo figurent sur les classements). À défaut, le seul club en base.
   ngOnInit(): void {
     this.api.clubs().subscribe((clubs) => {
       this.clubs.set(clubs);

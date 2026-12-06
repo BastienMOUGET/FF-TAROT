@@ -21,6 +21,8 @@ import { MatSelectModule } from '@angular/material/select';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 
 import { ApiService } from '../../core/api.service';
+import { AppSettings } from '../../core/app-settings.service';
+import { AuthService } from '../../core/auth.service';
 import {
   ChallengeRanking,
   PlacementMode,
@@ -74,10 +76,12 @@ function todayLabel(): string {
           </mat-select>
           <mat-hint>{{ modeHint() }}</mat-hint>
         </mat-form-field>
-        <mat-form-field appearance="outline" class="full">
-          <mat-label>Indice PCN (0 = pas de PCN)</mat-label>
-          <input matInput type="number" formControlName="indice_pcn" />
-        </mat-form-field>
+        @if (settings.pcnEnabled()) {
+          <mat-form-field appearance="outline" class="full">
+            <mat-label>Indice PCN (0 = pas de PCN)</mat-label>
+            <input matInput type="number" formControlName="indice_pcn" />
+          </mat-form-field>
+        }
       </form>
     </mat-dialog-content>
     <mat-dialog-actions align="end">
@@ -92,6 +96,7 @@ export class SubTournamentDialog implements OnInit {
   data = inject<{ tournamentId: number }>(MAT_DIALOG_DATA);
   ref = inject<MatDialogRef<SubTournamentDialog>>(MatDialogRef);
   api = inject(ApiService);
+  protected settings = inject(AppSettings);
 
   form = this.fb.nonNullable.group({
     label: [todayLabel(), Validators.required],
@@ -170,14 +175,33 @@ export class SubTournamentDialog implements OnInit {
             @if (t.club_name) {
               · {{ t.club_name }}
             }
+            @if (isClosed(t)) {
+              · <strong class="closed-label">clôturé le {{ t.closed_at | date: 'dd/MM/yyyy' }}</strong>
+            }
           </mat-card-subtitle>
         </mat-card-header>
+        <!-- Clôture d'un Challenge terminé (migration 014) : double
+             confirmation ; plus d'ajout, d'import ni de retrait de tournoi. -->
+        @if (auth.isAdmin()) {
+          <mat-card-actions align="end">
+            @if (isClosed(t)) {
+              <button mat-stroked-button (click)="reopen(t)">
+                <mat-icon>lock_open</mat-icon> Rouvrir le Challenge
+              </button>
+            } @else {
+              <button mat-stroked-button color="warn" (click)="close(t)">
+                <mat-icon>lock</mat-icon> Clôturer le Challenge
+              </button>
+            }
+          </mat-card-actions>
+        }
       </mat-card>
 
       <!-- 1. Les tournois hebdomadaires : c'est ce qu'on gère le soir même,
            donc en haut, avec le bouton d'ajout. -->
       <div class="section-head">
         <h2>Tournois ({{ subs().length }})</h2>
+        @if (!isClosed(t)) {
         <div class="section-actions">
           <button mat-stroked-button (click)="importSub()">
             <mat-icon>upload</mat-icon> Importer un tournoi (CSV)
@@ -186,6 +210,9 @@ export class SubTournamentDialog implements OnInit {
             <mat-icon>add</mat-icon> Ajouter un tournoi
           </button>
         </div>
+        } @else {
+          <span class="closed-note"><mat-icon>lock</mat-icon> Challenge clôturé : ses tournois ne changent plus.</span>
+        }
       </div>
 
       @if (subs().length === 0) {
@@ -205,22 +232,24 @@ export class SubTournamentDialog implements OnInit {
                     @if (sub.imported) {
                       <mat-chip class="ml">importé</mat-chip>
                     }
-                    @if (+sub.indice_pcn > 0) {
+                    @if (settings.pcnEnabled() && +sub.indice_pcn > 0) {
                       <mat-chip class="ml">PCN {{ sub.indice_pcn }}</mat-chip>
                     }
                   </div>
                   <div class="sub-open">{{ sub.imported ? 'Classement' : 'Ouvrir' }} <mat-icon>chevron_right</mat-icon></div>
                 </a>
-                <button mat-icon-button color="warn" class="sub-delete" (click)="removeSub(sub)" title="Retirer ce tournoi du challenge">
-                  <mat-icon>delete</mat-icon>
-                </button>
+                @if (!isClosed(t)) {
+                  <button mat-icon-button color="warn" class="sub-delete" (click)="removeSub(sub)" title="Retirer ce tournoi du challenge">
+                    <mat-icon>delete</mat-icon>
+                  </button>
+                }
               </mat-card-content>
             </mat-card>
           }
         </div>
       }
 
-      <!-- 2. Le classement trimestriel, en bas : on le consulte, on ne le
+      <!-- 2. Le classement périodique, en bas : on le consulte, on ne le
            manipule pas pendant la soirée. -->
       <mat-card class="challenge-card">
         <mat-card-header>
@@ -230,6 +259,7 @@ export class SubTournamentDialog implements OnInit {
             @if (t.club_name) { {{ t.club_name }} · }
             Cumul sur {{ challengeRanking()?.sub_tournaments_count ?? 0 }}
             tournoi(s) · PC = points Challenge
+            @if (isClosed(t)) { · Classement définitif, Challenge clôturé le {{ t.closed_at | date: 'dd/MM/yyyy' }} }
           </mat-card-subtitle>
         </mat-card-header>
         <mat-card-content>
@@ -243,7 +273,7 @@ export class SubTournamentDialog implements OnInit {
             </mat-button-toggle-group>
             <mat-button-toggle-group [value]="detailMode()" (change)="detailMode.set($event.value)">
               <mat-button-toggle value="pc">PC par tournoi</mat-button-toggle>
-              <mat-button-toggle value="full">Points / Pcn / PC</mat-button-toggle>
+              <mat-button-toggle value="full">{{ settings.pcnEnabled() ? 'Points / Pcn / PC' : 'Points / PC' }}</mat-button-toggle>
             </mat-button-toggle-group>
             <span class="spacer"></span>
             <button mat-stroked-button (click)="print()">
@@ -291,7 +321,18 @@ export class SubTournamentDialog implements OnInit {
             <!-- Format du classeur Excel du club (feuille « Général ») : une
                  colonne par tournoi, puis les totaux et le nombre de
                  participations. -->
-            <div class="table-wrap">
+            <!-- Au-delà de 26 tournois (16 en vue détaillée), l'impression se
+                 répartit sur plusieurs pages A4, chacune avec les places, les
+                 noms et les totaux ; l'écran garde un seul tableau. -->
+            @for (chunk of tableChunks(); track chunk.from) {
+            <div class="table-wrap" [class.print-chunk]="tableChunks().length > 1">
+            @if (tableChunks().length > 1) {
+              <p class="chunk-head">
+                Tournois {{ chunk.from + 1 }} à {{ chunk.from + chunk.subs.length }}
+                sur {{ challengeRanking()!.sub_tournaments.length }} — page
+                {{ $index + 1 }}/{{ tableChunks().length }}
+              </p>
+            }
             <table
               class="challenge-table"
               [class.full]="detailMode() === 'full'"
@@ -305,7 +346,7 @@ export class SubTournamentDialog implements OnInit {
                     <th rowspan="2" class="sl">Licence</th>
                   }
                   <th rowspan="2" class="sl sl-edge">Joueur</th>
-                  @for (st of challengeRanking()!.sub_tournaments; track st.id) {
+                  @for (st of chunk.subs; track st.id) {
                     <th class="tour" [attr.colspan]="dateSpan()" [title]="st.label + ' — ' + st.players + ' joueurs'">
                       <span class="tour-label">{{ shortLabel(st.label) }}</span>
                     </th>
@@ -313,7 +354,7 @@ export class SubTournamentDialog implements OnInit {
                   @if (detailMode() === 'full' || !printing()) {
                     <th rowspan="2" class="num total sr sr-edge">Points</th>
                   }
-                  @if (!printing()) {
+                  @if (showPcn()) {
                     <th rowspan="2" class="num total sr">Pcn</th>
                   }
                   <th rowspan="2" class="num total pc sr">PC</th>
@@ -322,10 +363,10 @@ export class SubTournamentDialog implements OnInit {
                   </th>
                 </tr>
                 <tr>
-                  @for (st of challengeRanking()!.sub_tournaments; track st.id) {
+                  @for (st of chunk.subs; track st.id) {
                     @if (detailMode() === 'full') {
                       <th class="num sub">Pts</th>
-                      @if (!printing()) {
+                      @if (showPcn()) {
                         <th class="num sub">Pcn</th>
                       }
                       <th class="num sub">PC</th>
@@ -343,10 +384,10 @@ export class SubTournamentDialog implements OnInit {
                       <td class="lic sl">{{ e.licence || '' }}</td>
                     }
                     <td class="name sl sl-edge">{{ e.name }} {{ e.firstname }}</td>
-                    @for (d of e.details; track $index) {
+                    @for (d of e.details.slice(chunk.from, chunk.from + chunk.subs.length); track $index) {
                       @if (detailMode() === 'full') {
                         <td class="num">{{ d ? d.points : '' }}</td>
-                        @if (!printing()) {
+                        @if (showPcn()) {
                           <td class="num">{{ d ? d.pcn : '' }}</td>
                         }
                         <td class="num pc">{{ d ? d.pc : '' }}</td>
@@ -357,7 +398,7 @@ export class SubTournamentDialog implements OnInit {
                     @if (detailMode() === 'full' || !printing()) {
                       <td class="num total sr sr-edge">{{ e.total_points }}</td>
                     }
-                    @if (!printing()) {
+                    @if (showPcn()) {
                       <td class="num total sr">{{ e.total_pcn }}</td>
                     }
                     <td class="num total pc strong sr">{{ e.points }}</td>
@@ -367,9 +408,11 @@ export class SubTournamentDialog implements OnInit {
               </tbody>
             </table>
             </div>
+            }
             <p class="print-hint no-print">
-              Impression en paysage. Avec beaucoup de tournois, la vue « PC par
-              tournoi » tient mieux sur une page que « Points / Pcn / PC ».
+              Impression en paysage. Au-delà de 26 tournois (16 en vue
+              détaillée), le classement s'imprime sur plusieurs pages, avec les
+              noms et les totaux sur chacune.
             </p>
           }
         </mat-card-content>
@@ -435,7 +478,11 @@ export class SubTournamentDialog implements OnInit {
       .challenge-table.dense { font-size: 7.5pt; }
       .challenge-table.very-dense { font-size: 6.5pt; letter-spacing: -0.2px; }
       .challenge-table tr.first td { background: #ffe082 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .print-chunk + .print-chunk { break-before: page; page-break-before: always; }
+      .chunk-head { margin: 0 0 4px; font-size: 9pt; font-weight: 600; }
     }
+    .closed-label { color: #8a5a00; }
+    .closed-note { display: inline-flex; align-items: center; gap: 6px; color: #8a5a00; font-weight: 500; }
     .sub-title { display: flex; align-items: center; gap: 8px; font-size: 1.15em; font-weight: 500; }
     .sub-open { display: flex; align-items: center; color: #1976d2; font-size: 0.9em; }
     .challenge-card mat-card-content { display: flex; flex-direction: column; gap: 12px; }
@@ -489,6 +536,8 @@ export class TournamentDetailPage implements OnInit {
   private router = inject(Router);
   private snack = inject(MatSnackBar);
   private dialog = inject(MatDialog);
+  protected settings = inject(AppSettings);
+  protected auth = inject(AuthService);
 
   loading = signal(true);
   tournament = signal<Tournament | null>(null);
@@ -513,6 +562,7 @@ export class TournamentDetailPage implements OnInit {
     this.detailMode();
     this.density();
     this.printing();
+    this.settings.pcnEnabled();
     setTimeout(() => this.stickColumns(), 0);
   });
 
@@ -529,16 +579,33 @@ export class TournamentDetailPage implements OnInit {
     }
   }
 
+  // Colonnes Pcn : à l'écran seulement, et si l'option « Calcul des PCN »
+  // est active (Administration → Paramètres, migration 013).
+  showPcn = computed(() => !this.printing() && this.settings.pcnEnabled());
+
+  // Tournois par page imprimée : un seul tableau à l'écran ; à l'impression,
+  // des pages équilibrées de 26 tournois au plus (16 en vue détaillée).
+  tableChunks = computed(() => {
+    const subs = this.challengeRanking()?.sub_tournaments ?? [];
+    const per = this.detailMode() === 'full' ? 16 : 26;
+    if (!this.printing() || subs.length <= per) return [{ from: 0, subs }];
+    const pages = Math.ceil(subs.length / per);
+    const size = Math.ceil(subs.length / pages);
+    const out: { from: number; subs: typeof subs }[] = [];
+    for (let i = 0; i < subs.length; i += size) out.push({ from: i, subs: subs.slice(i, i + size) });
+    return out;
+  });
+
   dateSpan = computed(() =>
-    this.detailMode() === 'full' ? (this.printing() ? 2 : 3) : 1
+    this.detailMode() === 'full' ? (this.showPcn() ? 3 : 2) : 1
   );
 
   // Densité d'affichage : une colonne par tournoi en vue compacte, trois en
   // vue détaillée. Au-delà d'une quinzaine de colonnes, la police est
   // réduite pour tenir sur une page A4 en paysage.
   density = computed<'normal' | 'dense' | 'very-dense'>(() => {
-    const n = this.challengeRanking()?.sub_tournaments.length ?? 0;
-    const cols = this.detailMode() === 'full' ? n * 3 : n;
+    const n = Math.max(...this.tableChunks().map((c) => c.subs.length), 0);
+    const cols = this.detailMode() === 'full' ? n * (this.settings.pcnEnabled() ? 3 : 2) : n;
     if (cols > 24) return 'very-dense';
     if (cols > 12) return 'dense';
     return 'normal';
@@ -638,6 +705,53 @@ export class TournamentDetailPage implements OnInit {
     });
     ref.afterClosed().subscribe((done) => {
       if (done) this.reloadSubs(t.id);
+    });
+  }
+
+  isClosed(t: Tournament): boolean {
+    return t.status === 'closed';
+  }
+
+  // Double confirmation : la fenêtre de l'application, puis celle du
+  // navigateur, comme pour la suppression d'un Challenge.
+  close(t: Tournament): void {
+    const data: ConfirmDialogData = {
+      title: `Clôturer le Challenge ${t.name} ?`,
+      message:
+        'Son classement devient définitif : plus aucun tournoi ne pourra y être ajouté, importé ni retiré, ' +
+        'et le Challenge ne pourra plus être supprimé. Les classements restent consultables et imprimables. ' +
+        'Un administrateur peut le rouvrir en cas d’erreur.',
+      confirmLabel: 'Clôturer',
+      danger: true,
+    };
+    this.dialog.open(ConfirmDialog, { data }).afterClosed().subscribe((ok) => {
+      if (!ok) return;
+      if (!confirm(`Dernière vérification : clôturer définitivement le Challenge « ${t.name} » ?`)) return;
+      this.api.closeTournament(t.id).subscribe({
+        next: (u) => {
+          this.tournament.set(u);
+          this.snack.open('Challenge clôturé', 'Fermer', { duration: 2500 });
+        },
+        error: (err) => this.snack.open(err?.error?.error || 'Clôture impossible', 'Fermer', { duration: 4000 }),
+      });
+    });
+  }
+
+  reopen(t: Tournament): void {
+    const data: ConfirmDialogData = {
+      title: `Rouvrir le Challenge ${t.name} ?`,
+      message: 'Il redevient modifiable : on pourra de nouveau y ajouter, importer ou retirer des tournois.',
+      confirmLabel: 'Rouvrir',
+    };
+    this.dialog.open(ConfirmDialog, { data }).afterClosed().subscribe((ok) => {
+      if (!ok) return;
+      this.api.reopenTournament(t.id).subscribe({
+        next: (u) => {
+          this.tournament.set(u);
+          this.snack.open('Challenge rouvert', 'Fermer', { duration: 2500 });
+        },
+        error: (err) => this.snack.open(err?.error?.error || 'Réouverture impossible', 'Fermer', { duration: 4000 }),
+      });
     });
   }
 

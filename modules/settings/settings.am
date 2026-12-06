@@ -5,7 +5,10 @@ import Amalgame.Json
 
 // Module settings — paramètres globaux de l'application (table
 // `parameters`, scope 'global'), lus par tout le monde, modifiés par
-// l'admin. Clés connues : rounds_default, default_club_id.
+// l'admin. Clés connues : rounds_default, default_club_id (club
+// utilisateur), pcn_enabled ('1' / '0' : option « Calcul des PCN », 013),
+// season_start_month (1–12 : début de la saison d'adhésion, 014),
+// barcode_enabled ('1' / '0' : lecteur de codes-barres des cartes).
 public class ModSettings {
 
     // GET /api/settings → { "clé": "valeur", ... } (valeurs en chaînes)
@@ -32,6 +35,9 @@ public class ModSettings {
         let keys: List<string> = new List<string>()
         keys.Add("rounds_default")
         keys.Add("default_club_id")
+        keys.Add("pcn_enabled")
+        keys.Add("season_start_month")
+        keys.Add("barcode_enabled")
         db.Begin()
         for k in keys {
             // Fld.HasStr ignore la chaîne vide ; on lit la valeur brute pour

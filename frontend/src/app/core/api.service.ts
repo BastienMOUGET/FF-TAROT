@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 
 import { environment } from '../../environments/environment';
 import {
-  ChallengeRanking, Club, Comite, DonneSet, Hand, Ligue, MovementPattern, Pair,
+  ChallengeRanking, Club, DonneSet, Hand, MovementPattern, Pair,
   Penalty, PenaltyType, Player, PlayerImportResult, PlayerImportRow, PpEntry,
   RankingDetail, RankingEntry, RankingImportResult, RankingImportRow, Round, RoundRanking, RouteSheet, Seat, Settings, SubTournament, TableResult, Team,
   Tournament, User, Squad, SquadRankingEntry, TournamentKind,
@@ -30,26 +30,6 @@ export class ApiService {
   updateSettings = (patch: Settings): Observable<Settings> =>
     this.http.put<Settings>(`${this.base}/settings`, patch);
 
-  /* ----- Ligues (admin) ----- */
-  ligues = (): Observable<Ligue[]> =>
-    this.http.get<Ligue[]>(`${this.base}/ligues`);
-  createLigue = (data: Partial<Ligue>): Observable<Ligue> =>
-    this.http.post<Ligue>(`${this.base}/ligues`, data);
-  updateLigue = (id: number, data: Partial<Ligue>): Observable<Ligue> =>
-    this.http.put<Ligue>(`${this.base}/ligues/${id}`, data);
-  deleteLigue = (id: number): Observable<void> =>
-    this.http.delete<void>(`${this.base}/ligues/${id}`);
-
-  /* ----- Comités (admin) ----- */
-  comites = (): Observable<Comite[]> =>
-    this.http.get<Comite[]>(`${this.base}/comites`);
-  createComite = (data: Partial<Comite>): Observable<Comite> =>
-    this.http.post<Comite>(`${this.base}/comites`, data);
-  updateComite = (id: number, data: Partial<Comite>): Observable<Comite> =>
-    this.http.put<Comite>(`${this.base}/comites/${id}`, data);
-  deleteComite = (id: number): Observable<void> =>
-    this.http.delete<void>(`${this.base}/comites/${id}`);
-
   /* ----- Clubs (admin) ----- */
   clubs = (): Observable<Club[]> =>
     this.http.get<Club[]>(`${this.base}/clubs`);
@@ -69,11 +49,14 @@ export class ApiService {
     search?: string;
     club_id?: number;
     club_member?: boolean;
+    // Saison d'adhésion (année de début) ; absente = saison en cours.
+    season?: number;
   }): Observable<Player[]> => {
     const params: Record<string, string> = {};
     if (q?.search) params['search'] = q.search;
     if (q?.club_id) params['club_id'] = String(q.club_id);
     if (q?.club_member) params['club_member'] = '1';
+    if (q?.club_member && q?.season) params['season'] = String(q.season);
     return this.http.get<Player[]>(`${this.base}/players`, { params });
   };
   player = (id: number): Observable<Player> =>
@@ -105,6 +88,12 @@ export class ApiService {
     this.http.put<Tournament>(`${this.base}/tournaments/${id}`, data);
   deleteTournament = (id: number): Observable<void> =>
     this.http.delete<void>(`${this.base}/tournaments/${id}`);
+  // Clôture d'un Challenge terminé (double confirmation à l'écran) et
+  // réouverture (migration 014).
+  closeTournament = (id: number): Observable<Tournament> =>
+    this.http.post<Tournament>(`${this.base}/tournaments/${id}/close`, {});
+  reopenTournament = (id: number): Observable<Tournament> =>
+    this.http.post<Tournament>(`${this.base}/tournaments/${id}/reopen`, {});
 
   /* ----- Équipes des tournois par équipes (migration 012) ----- */
   squads = (subTournamentId: number): Observable<Squad[]> =>

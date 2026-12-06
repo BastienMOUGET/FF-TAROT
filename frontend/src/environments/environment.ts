@@ -16,4 +16,9 @@ export const environment = {
   // Port du serveur de développement Angular : là, /socket.io est proxifié
   // par proxy.conf.json, donc on garde l'origine.
   devPort: '4200',
+  // Mention des auteurs (bas du bandeau latéral et Notice).
+  credits: 'Développé par Bastien MOUGET avec le club Petit Au Bout Belfortain',
+  // Page de don au club PABB (logiciel gratuit). Vide = lien masqué : à
+  // renseigner quand la page HelloAsso ou le site du club existera.
+  donationUrl: '',
 };

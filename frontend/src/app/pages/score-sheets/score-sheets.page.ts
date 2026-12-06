@@ -167,6 +167,12 @@ import { RouteSheet, RouteSheetSeat, Seat } from '../../core/api.types';
     .seat[data-seat='E'] { background: #ff8a65; color: #4e342e; }
     .seat[data-seat='O'] { background: #aed581; color: #33691e; }
     footer { margin-top: 4px; color: #757575; font-size: 0.8em; text-align: right; }
+    /* Écran seulement : le trait gris fin, juste à l'impression, paraissait
+       absent à l'écran (zoom réduit, écran peu contrasté). Trait noir à
+       l'écran ; l'impression garde exactement son rendu. */
+    @media screen {
+      th, td, .nose { border-color: #000; }
+    }
 
     /* Impression : deux feuilles par page A4. Chaque feuille tient dans une
        demi-page ; la coupure de page tombe après la seconde. */

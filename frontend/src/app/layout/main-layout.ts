@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, effect, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
 import { MatToolbarModule } from '@angular/material/toolbar';
@@ -10,6 +10,7 @@ import { MatMenuModule } from '@angular/material/menu';
 
 import { AuthService } from '../core/auth.service';
 import { ApiService } from '../core/api.service';
+import { AppSettings } from '../core/app-settings.service';
 import { Club } from '../core/api.types';
 import { environment } from '../../environments/environment';
 import { RoundTimer } from './round-timer';
@@ -79,12 +80,24 @@ import { RoundTimer } from './round-timer';
           </a>
         </mat-nav-list>
         <app-round-timer />
-        <!-- Logo du club par défaut, en bas du bandeau (retour terrain n°7). -->
-        @if (club()?.logo; as logo) {
-          <div class="club-foot">
-            <img [src]="logo" [alt]="club()?.name || 'logo du club'" class="club-foot-logo" />
+        <div class="side-bottom">
+          <!-- Logo du club utilisateur, en bas du bandeau (retour terrain n°7). -->
+          @if (club()?.logo; as logo) {
+            <div class="club-foot">
+              <img [src]="logo" [alt]="club()?.name || 'logo du club'" class="club-foot-logo" />
+            </div>
+          }
+          <!-- Logiciel gratuit : auteurs, et lien de don au club PABB dès que
+               son adresse est connue (environment.donationUrl). -->
+          <div class="credits">
+            {{ credits }}
+            @if (donationUrl) {
+              <a class="donate" [href]="donationUrl" target="_blank" rel="noopener">
+                <mat-icon>volunteer_activism</mat-icon> Faire un don au club PABB
+              </a>
+            }
           </div>
-        }
+        </div>
       </mat-sidenav>
       <mat-sidenav-content>
         <mat-toolbar color="primary" class="topbar">
@@ -127,9 +140,19 @@ import { RoundTimer } from './round-timer';
     }
     /* Colonne : marque, nav, minuterie, puis le logo poussé en bas. */
     .sidenav ::ng-deep .mat-drawer-inner-container { display: flex; flex-direction: column; }
+    .side-bottom { margin-top: auto; }
     .club-foot {
-      margin-top: auto; padding: 12px 16px 16px; text-align: center;
+      padding: 12px 16px 16px; text-align: center;
     }
+    .credits {
+      padding: 0 16px 14px; text-align: center;
+      font-size: 0.72em; line-height: 1.35; color: #6b7487;
+    }
+    .donate {
+      display: inline-flex; align-items: center; gap: 4px; margin-top: 6px;
+      color: #1565c0; font-weight: 600; text-decoration: none;
+    }
+    .donate mat-icon { font-size: 16px; width: 16px; height: 16px; }
     .club-foot-logo { max-width: 100%; max-height: 190px; object-fit: contain; border-radius: 6px; }
     .brand {
       display: flex;
@@ -195,20 +218,24 @@ import { RoundTimer } from './round-timer';
     a.active mat-icon { color: #1976d2; }
   `,
 })
-export class MainLayout implements OnInit {
+export class MainLayout {
   protected auth = inject(AuthService);
   private api = inject(ApiService);
+  private settings = inject(AppSettings);
   protected version = environment.appVersion;
+  protected credits = environment.credits;
+  protected donationUrl = environment.donationUrl;
   protected issuesUrl = 'https://github.com/BastienMOUGET/FF-TAROT/issues/new';
   club = signal<Club | null>(null);
 
-  ngOnInit(): void {
-    this.api.settings().subscribe({
-      next: (s) => {
-        const id = Number(s.default_club_id);
-        if (id > 0) this.api.club(id).subscribe({ next: (c) => this.club.set(c), error: () => this.club.set(null) });
-      },
-      error: () => this.club.set(null),
-    });
-  }
+  // Club utilisateur (Administration → Paramètres) : suivi en direct, un
+  // changement s'affiche sans recharger la page.
+  private clubEffect = effect(() => {
+    const id = this.settings.clubId();
+    if (!id) {
+      this.club.set(null);
+      return;
+    }
+    this.api.club(id).subscribe({ next: (c) => this.club.set(c), error: () => this.club.set(null) });
+  });
 }

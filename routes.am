@@ -88,6 +88,8 @@ public class Routes {
         app.Post("/api/tournaments", ctx => ModTournaments.Create(ctx, db))
         app.Put("/api/tournaments/:id", ctx => ModTournaments.Update(ctx, db))
         app.Delete("/api/tournaments/:id", ctx => ModTournaments.Remove(ctx, db))
+        app.Post("/api/tournaments/:id/close", ctx => ModTournaments.Close(ctx, db))
+        app.Post("/api/tournaments/:id/reopen", ctx => ModTournaments.Reopen(ctx, db))
 
         // Sous-tournois (liste imbriquée + création sous le tournoi parent)
         app.Get("/api/tournaments/:tournamentId/sub-tournaments", ctx => ModSubTournaments.ListByTournament(ctx, db))

@@ -12,12 +12,14 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { FormsModule } from '@angular/forms';
 
 import { HttpResponse } from '@angular/common/http';
 
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
+import { AppSettings } from '../../core/app-settings.service';
 import {
   Club,
   PenaltyType,
@@ -47,6 +49,7 @@ import { UserDialog } from './dialogs/user-dialog';
     MatFormFieldModule,
     MatInputModule,
     MatCheckboxModule,
+    MatSlideToggleModule,
   ],
   template: `
     <div class="header">
@@ -134,8 +137,16 @@ import { UserDialog } from './dialogs/user-dialog';
             [(ngModel)]="playerMemberOnly"
             (ngModelChange)="reloadPlayers()"
           >
-            Adhérents uniquement
+            Adhérents de la saison
           </mat-checkbox>
+          <!-- Saison affichée (colonne « Adhérent » et filtre), migration 014. -->
+          <mat-form-field appearance="outline" class="season-pick" subscriptSizing="dynamic">
+            <mat-select [value]="shownSeason()" (selectionChange)="playerSeason.set($event.value); reloadPlayers()" aria-label="Saison d'adhésion">
+              @for (y of seasonChoices(); track y) {
+                <mat-option [value]="y">{{ appSettings.seasonLabel(y) }}{{ y === appSettings.currentSeason() ? ' (en cours)' : '' }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
           <span class="spacer"></span>
           <button mat-stroked-button [disabled]="!isAdmin()" (click)="importPlayers()">
             <mat-icon>upload</mat-icon> Importer une liste
@@ -146,7 +157,7 @@ import { UserDialog } from './dialogs/user-dialog';
         </div>
         <table mat-table [dataSource]="players()" class="mat-elevation-z2">
           <ng-container matColumnDef="licence">
-            <th mat-header-cell *matHeaderCellDef>Licence FFT</th>
+            <th mat-header-cell *matHeaderCellDef>Licence</th>
             <td mat-cell *matCellDef="let p">{{ p.licence || '—' }}</td>
           </ng-container>
           <ng-container matColumnDef="name">
@@ -162,9 +173,9 @@ import { UserDialog } from './dialogs/user-dialog';
             <td mat-cell *matCellDef="let p">{{ p.category || '—' }}</td>
           </ng-container>
           <ng-container matColumnDef="member">
-            <th mat-header-cell *matHeaderCellDef>Adhérent</th>
+            <th mat-header-cell *matHeaderCellDef>Adhérent {{ appSettings.seasonLabel(shownSeason()) }}</th>
             <td mat-cell *matCellDef="let p">
-              @if (p.club_member) {
+              @if (isMemberOf(p, shownSeason())) {
                 <mat-icon class="member-yes" title="Adhérent">check_circle</mat-icon>
               } @else {
                 —
@@ -208,10 +219,6 @@ import { UserDialog } from './dialogs/user-dialog';
             <th mat-header-cell *matHeaderCellDef>Nom</th>
             <td mat-cell *matCellDef="let c">{{ c.name }}</td>
           </ng-container>
-          <ng-container matColumnDef="comite">
-            <th mat-header-cell *matHeaderCellDef>Comité</th>
-            <td mat-cell *matCellDef="let c">{{ c.comite_name || '—' }}</td>
-          </ng-container>
           <ng-container matColumnDef="actions">
             <th mat-header-cell *matHeaderCellDef class="actions-col"></th>
             <td mat-cell *matCellDef="let c" class="actions-col">
@@ -223,8 +230,8 @@ import { UserDialog } from './dialogs/user-dialog';
               </button>
             </td>
           </ng-container>
-          <tr mat-header-row *matHeaderRowDef="['code', 'name', 'comite', 'actions']"></tr>
-          <tr mat-row *matRowDef="let row; columns: ['code', 'name', 'comite', 'actions']"></tr>
+          <tr mat-header-row *matHeaderRowDef="['code', 'name', 'actions']"></tr>
+          <tr mat-row *matRowDef="let row; columns: ['code', 'name', 'actions']"></tr>
         </table>
       </mat-tab>
 
@@ -317,20 +324,55 @@ import { UserDialog } from './dialogs/user-dialog';
           </mat-card-header>
           <mat-card-content>
             <mat-form-field appearance="outline" class="setting">
-              <mat-label>Club par défaut</mat-label>
+              <mat-label>Club utilisateur</mat-label>
               <mat-select [value]="settingClubId()" [disabled]="!isAdmin()" (selectionChange)="saveSetting('default_club_id', $event.value)">
                 <mat-option [value]="null">— aucun —</mat-option>
                 @for (c of clubs(); track c.id) {
                   <mat-option [value]="c.id">{{ c.name }} ({{ c.code }})</mat-option>
                 }
               </mat-select>
-              <mat-hint>Affiché en tête du bandeau latéral et présélectionné à la création d'un challenge.</mat-hint>
+              <mat-hint>Le club qui utilise le logiciel : affiché en tête du bandeau latéral, attribué à chaque nouveau Challenge ou tournoi.</mat-hint>
             </mat-form-field>
             <mat-form-field appearance="outline" class="setting">
               <mat-label>Nombre de manches par défaut</mat-label>
               <input matInput type="number" min="1" max="12" [disabled]="!isAdmin()" [value]="settingRounds()" (change)="saveSetting('rounds_default', $any($event.target).value)" />
               <mat-hint>Proposé à la création d'un tournoi ; toutes les manches sont générées après le tirage au sort.</mat-hint>
             </mat-form-field>
+            <!-- Option FFT (migration 013) : désactivée par défaut, le
+                 logiciel ne s'adressant pas qu'aux clubs affiliés. -->
+            <mat-form-field appearance="outline" class="setting">
+              <mat-label>Début de la saison d'adhésion</mat-label>
+              <mat-select [value]="appSettings.seasonStartMonth()" [disabled]="!isAdmin()" (selectionChange)="saveSetting('season_start_month', $event.value)">
+                @for (m of months; track $index) {
+                  <mat-option [value]="$index + 1">{{ m }}</mat-option>
+                }
+              </mat-select>
+              <mat-hint>Les adhésions des joueurs sont enregistrées par saison. Saison en cours : {{ appSettings.seasonLabel(appSettings.currentSeason()) }}.</mat-hint>
+            </mat-form-field>
+            <div class="setting-toggle">
+              <mat-slide-toggle
+                [checked]="settingPcn()"
+                [disabled]="!isAdmin()"
+                (change)="saveSetting('pcn_enabled', $event.checked ? '1' : '0')"
+              >Calcul des PCN (clubs affiliés à la FFT)</mat-slide-toggle>
+              <p class="hint">
+                Activé : indice PCN à la création d'un tournoi, colonnes PCN et
+                PP des classements, grille PP et export des PCN. Désactivé :
+                tout cela est masqué ; rien n'est effacé.
+              </p>
+            </div>
+            <div class="setting-toggle">
+              <mat-slide-toggle
+                [checked]="appSettings.barcodeEnabled()"
+                [disabled]="!isAdmin()"
+                (change)="saveSetting('barcode_enabled', $event.checked ? '1' : '0')"
+              >Lecteur de codes-barres des cartes</mat-slide-toggle>
+              <p class="hint">
+                Ajoute un champ « Scanner une carte » sur les pages « Joueurs
+                présents » et « Équipes » : le joueur dont le numéro de licence
+                est lu est coché (un joueur inconnu se crée avec ce numéro).
+              </p>
+            </div>
           </mat-card-content>
         </mat-card>
 
@@ -406,6 +448,7 @@ import { UserDialog } from './dialogs/user-dialog';
     }
     .spacer { flex: 1 1 auto; }
     .search { width: 320px; }
+    .season-pick { width: 190px; }
     table { width: 100%; }
     .num { text-align: right; }
     .actions-col { width: 120px; text-align: right; }
@@ -413,6 +456,9 @@ import { UserDialog } from './dialogs/user-dialog';
     .settings-card { margin-top: 16px; max-width: 640px; }
     .settings-card mat-card-content { display: flex; flex-direction: column; gap: 20px; padding-top: 16px; }
     .setting { width: 100%; }
+    .setting + .setting { margin-top: 14px; }
+    .setting-toggle { margin: 8px 0 4px; }
+    .setting-toggle .hint { margin: 6px 0 0 52px; }
     .m0 { margin: 0 0 8px; }
     .repair-btn { margin: 4px 0 4px; }
     .dup-banner {
@@ -475,6 +521,20 @@ export class AdminPage implements OnInit {
 
   settingClubId = signal<number | null>(null);
   settingRounds = signal<number>(4);
+  settingPcn = signal(false);
+  protected appSettings = inject(AppSettings);
+  months = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+  // Saison choisie dans l'onglet Joueurs (null = saison en cours).
+  playerSeason = signal<number | null>(null);
+  shownSeason = computed(() => this.playerSeason() ?? this.appSettings.currentSeason());
+  seasonChoices = computed(() => {
+    const cur = this.appSettings.currentSeason();
+    return [cur + 1, cur, cur - 1, cur - 2, cur - 3, cur - 4];
+  });
+
+  isMemberOf(p: Player, season: number): boolean {
+    return (p.member_seasons ?? '').split(',').includes(String(season));
+  }
 
   playerSearch = '';
   playerMemberOnly = false;
@@ -490,6 +550,7 @@ export class AdminPage implements OnInit {
       this.settingClubId.set(id > 0 ? id : null);
       const n = Number(st.rounds_default);
       this.settingRounds.set(n >= 1 ? n : 4);
+      this.settingPcn.set(st.pcn_enabled === '1');
     });
     this.reloadPlayers();
     this.api.clubs().subscribe((d) => this.clubs.set(d));
@@ -509,18 +570,24 @@ export class AdminPage implements OnInit {
       .players({
         search: this.playerSearch || undefined,
         club_member: this.playerMemberOnly || undefined,
+        season: this.playerSeason() ?? undefined,
       })
       .subscribe((p) => this.players.set(p));
   }
 
   /* ----- Paramètres ----- */
-  saveSetting(key: 'default_club_id' | 'rounds_default', value: unknown): void {
+  saveSetting(
+    key: 'default_club_id' | 'rounds_default' | 'pcn_enabled' | 'season_start_month' | 'barcode_enabled',
+    value: unknown
+  ): void {
     const v = value === null || value === undefined || value === '' ? '' : String(value);
     this.api.updateSettings({ [key]: v }).subscribe({
       next: () => {
-        this.snack.open('Paramètre enregistré — rechargez la page pour voir le bandeau', 'Fermer', { duration: 3000 });
+        this.snack.open('Paramètre enregistré', 'Fermer', { duration: 3000 });
         if (key === 'default_club_id') this.settingClubId.set(v ? Number(v) : null);
-        else this.settingRounds.set(v ? Number(v) : 4);
+        else if (key === 'pcn_enabled') this.settingPcn.set(v === '1');
+        else if (key === 'rounds_default') this.settingRounds.set(v ? Number(v) : 4);
+        this.appSettings.reload();
       },
       error: (err) => this.snack.open(err?.error?.error || 'Erreur', 'Fermer', { duration: 3000 }),
     });

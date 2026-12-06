@@ -54,10 +54,6 @@ import { EventDialog } from './event-dialog';
           <th mat-header-cell *matHeaderCellDef>Nom</th>
           <td mat-cell *matCellDef="let t">{{ t.name }}</td>
         </ng-container>
-        <ng-container matColumnDef="club">
-          <th mat-header-cell *matHeaderCellDef>Club</th>
-          <td mat-cell *matCellDef="let t">{{ t.club_name || '—' }}</td>
-        </ng-container>
         <ng-container matColumnDef="actions">
           <th mat-header-cell *matHeaderCellDef></th>
           <td mat-cell *matCellDef="let t">
@@ -97,7 +93,7 @@ export class EventsListPage implements OnInit {
   title = computed(() => (this.kind() === 'team' ? 'Tournois par équipes' : 'Tournois simples'));
   events = signal<Tournament[]>([]);
   loading = signal(true);
-  cols = ['date', 'name', 'club', 'actions'];
+  cols = ['date', 'name', 'actions'];
 
   ngOnInit(): void {
     this.route.data.subscribe((d) => {
