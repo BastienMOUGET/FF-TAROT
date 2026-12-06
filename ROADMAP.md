@@ -7,7 +7,16 @@
 
 ---
 
-## 🚧 Prochaine version *(en test, non livrée)*
+## ✅ v3.0.42 — PCN en option, club unique, adhésions par saison, lecteur de cartes, clôture d'un Challenge *(livré, 2026-12-06)*
+
+Logiciel distribué gratuitement, pour des clubs affiliés ou non à la FFT.
+**Deux migrations : `013_pcn_option_and_user_club.sql` et
+`014_membership_seasons_and_challenge_closing.sql`.** Installation
+par-dessus la précédente, sans perte de données.
+
+À venir : mode de transmission des PCN (quand sa description sera
+connue) ; adresse du lien de don au club PABB ; passage de MariaDB à SQL
+Server, que traitera Bastien.
 
 ### « Créer l'équipe » aussi en haut de la liste des joueurs
 
