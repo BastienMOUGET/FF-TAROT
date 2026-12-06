@@ -239,24 +239,28 @@ import { environment } from '../../../environments/environment';
           À activer dans Administration › Paramètres. Chaque feuille de marque
           porte alors un QR code. À la table, un seul joueur, n'importe lequel,
           le scanne avec son téléphone (Android ou iPhone), sans compte ni
-          application à installer, et saisit chaque donne : le preneur, « Fait »
-          ou « Chuté », et le résultat de la donne tel qu'il est noté sur la
-          feuille. Le téléphone calcule les points de N, S, E et O et les
-          totaux. La feuille papier reste tenue en parallèle.
+          application à installer, et saisit chaque donne comme elle se joue :
+          <strong>A</strong> le preneur, <strong>B</strong> le contrat et les
+          bouts, <strong>C</strong> les points — réalisés par le preneur, ou
+          « fait de / chuté de » —, <strong>D</strong> les annonces (volet
+          fermé par défaut), <strong>E</strong> le résultat, calculé, et les
+          points de N, S, E et O. Une donne terminée se replie ; « Modifier »
+          la rouvre pour corriger une erreur, tant que la table n'a pas validé.
+          La feuille papier reste tenue en parallèle.
         </p>
         <p>
-          <strong>Calculateur</strong> — en cas de besoin, « Calculer le
-          résultat » ouvre, sur une donne, le calcul complet au barème FFT :
-          contrat (Prise ×1, Garde ×2, Garde sans ×4, Garde contre ×6), bouts
-          (56, 51, 41 ou 36 points à faire), points réalisés, petit au bout
-          (10, multiplié), poignées (20, 30, 40, non multipliées, cumulées au
-          profit du camp qui gagne la donne), chelem (annoncé +400, non annoncé
-          +200, annoncé chuté −200, réalisé par la défense +200 pour chaque
-          défenseur). Le résultat se reporte dans la donne. L'option se règle
-          dans Administration › Paramètres (activée par défaut). Poignées :
-          10, 13 ou 15 atouts à 4 joueurs ; 13, 15 ou 18 sur une table de 3,
-          pour les mêmes points. Sur une table de 3, le Relais ne prend pas :
-          il marque ses points comme un défenseur, comme sur la feuille.
+          <strong>Barème FFT</strong> : contrat (Prise ×1, Garde ×2, Garde sans
+          ×4, Garde contre ×6), bouts (56, 51, 41 ou 36 points à faire), base
+          25 + écart, petit au bout (10, multiplié), poignées (20, 30, 40, non
+          multipliées, cumulées au profit du camp qui gagne la donne), chelem
+          (annoncé +400, non annoncé +200, annoncé chuté −200, réalisé par la
+          défense +200 pour chaque défenseur). Poignées : 10, 13 ou 15 atouts
+          à 4 joueurs ; 13, 15 ou 18 sur une table de 3, pour les mêmes points.
+          Sur une table de 3, le Relais ne prend pas : il marque ses points
+          comme un défenseur. L'option « Saisie détaillée des donnes »
+          (Administration › Paramètres, activée par défaut) peut être
+          désactivée : la table saisit alors le seul résultat noté sur la
+          feuille.
         </p>
         <p>
           À la dernière donne, « Valider la table » transmet le résultat. Sur

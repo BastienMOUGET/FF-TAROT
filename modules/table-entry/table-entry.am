@@ -82,7 +82,7 @@ public class ModTableEntry {
         let hands: JsonValue = J.Arr()
         if (String.Length(trId) > 0) {
             let rows: List<List<string>> = db.Rows(
-                "SELECT hand_number, taker_seat, score_n, score_s, score_e, score_o FROM hand_results WHERE table_result_id = ? ORDER BY hand_number ASC", Db.P1(trId))
+                "SELECT hand_number, taker_seat, score_n, score_s, score_e, score_o, detail FROM hand_results WHERE table_result_id = ? ORDER BY hand_number ASC", Db.P1(trId))
             for k in 0..rows.Count() {
                 let r: List<string> = rows.Get(k)
                 let h: JsonValue = J.Obj()
@@ -92,6 +92,8 @@ public class ModTableEntry {
                 h.AppendEntry("score_s", J.CellInt(r.Get(3)))
                 h.AppendEntry("score_e", J.CellInt(r.Get(4)))
                 h.AppendEntry("score_o", J.CellInt(r.Get(5)))
+                // Détail de la saisie (migration 016), pour rouvrir la donne.
+                h.AppendEntry("detail", J.CellStrN(r.Get(6)))
                 hands.AppendItem(h)
             }
         }
@@ -144,6 +146,8 @@ public class ModTableEntry {
             ins.Set("score_s", ss)
             ins.Set("score_e", se)
             ins.Set("score_o", so)
+            // Détail de la saisie (JSON du téléphone, migration 016).
+            if (Fld.HasStr(h, "detail") && String.Length(Fld.Str(h, "detail")) <= 2000) { ins.Set("detail", Fld.Str(h, "detail")) } else { ins.SetNull("detail") }
             if (!db.Exec(ins.Sql("hand_results"), ins.Params())) { db.Rollback() return HttpErr.FromDb(db.LastError()) }
         }
         ModScoring.RecomputeTotals(db, trId)

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#1565c0"/>
+  <g transform="rotate(-12 256 256)">
+    <rect x="150" y="96" width="212" height="320" rx="24" fill="#fff"/>
+    <rect x="172" y="118" width="168" height="276" rx="14" fill="none" stroke="#1565c0" stroke-width="8"/>
+    <text x="256" y="300" text-anchor="middle" font-family="Georgia, serif" font-size="150" font-weight="700" fill="#c62828">21</text>
+  </g>
+</svg>

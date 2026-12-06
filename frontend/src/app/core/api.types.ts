@@ -330,6 +330,8 @@ export interface TableEntryHand {
   score_s: number;
   score_e: number;
   score_o: number;
+  // Détail de la saisie au téléphone (JSON, migration 016).
+  detail?: string | null;
 }
 export interface TableEntry {
   round_id: number;

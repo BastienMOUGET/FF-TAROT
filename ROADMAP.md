@@ -7,6 +7,50 @@
 
 ---
 
+## 🚧 Prochaine version *(en test, non livrée)*
+
+### Saisie d'une donne dans l'ordre du jeu, donnes corrigeables ; marqueur autonome
+
+Retours du 2026-12-06. **Une migration : `016_hand_detail.sql`** (colonne
+`hand_results.detail`). Installation par-dessus la précédente, sans perte
+de données. Migration écrite pour MariaDB : à reprendre lors du passage à
+SQL Server.
+
+- **Une donne se saisit comme elle se joue** : A preneur, B contrat et bouts
+  (rappel des points à faire), C points — réalisés par le preneur, ou
+  « fait de / chuté de » —, D annonces (volet fermé par défaut, résumé),
+  E résultat calculé et points de chaque joueur. Composant partagé
+  `shared/donne-editor.ts` et modèle `shared/donne.ts` (9 tests), au-dessus
+  du barème `tarot-score.ts`.
+- **Téléphone en tournoi** : même écran. Une donne terminée se replie ;
+  « Modifier » la rouvre tant que la table n'a pas validé. Le détail de la
+  donne est conservé sur le PC (migration 016) : un autre téléphone la
+  rouvre telle quelle ; une donne modifiée au PC perd son détail et
+  s'affiche en résultat. L'option de l'Administration devient « Saisie
+  détaillée des donnes » (activée par défaut ; désactivée : résultat seul,
+  comme sur la feuille).
+- **Marqueur de tarot autonome** (`frontend/marqueur/`, `npm run
+  build:marqueur`) : application web indépendante de PABB90, tarot à 4 ou
+  à 3 avec Relais, mêmes saisie et calcul ; parties gardées dans le
+  téléphone, partage du classement (texte) et du détail (CSV), donnes
+  repliées et corrigeables, hors connexion en HTTPS (service worker).
+  Publication à venir (GitHub de Bastien avec son accord, site du club).
+  Scripts npm rendus explicites (`ng build frontend`).
+
+#### Vérifié
+
+Tests unitaires (barème et donne). Migration 016 par le chemin de
+l'installeur Windows ; `tests/migrations.sh` complété. API : détail
+enregistré, relu, effacé par une modification au PC ; saisie téléphone
+(16 contrôles) inchangée. Téléphone en tournoi (22 contrôles) : saisie A à
+E, repli, « Modifier » et correction transmise, détail retrouvé depuis un
+autre téléphone, coupure réseau, validation, confirmation, donne corrigée
+au PC, résultat seul, table de 3. Marqueur (25 contrôles) : partie
+complète, deux modes de points, correction, rechargement, classement,
+aucun appel réseau, table de 3.
+
+---
+
 ## ✅ v3.0.43 — Saisie des résultats sur téléphone, calculateur de donne *(livré, 2026-12-06)*
 
 **Une migration : `015_table_entry_from_phone.sql`.** Installation

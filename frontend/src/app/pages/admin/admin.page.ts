@@ -403,12 +403,13 @@ import { UserDialog } from './dialogs/user-dialog';
                     [checked]="appSettings.values().calculator_enabled !== '0'"
                     [disabled]="!isAdmin()"
                     (change)="saveSetting('calculator_enabled', $event.checked ? '1' : '0')"
-                  >Calculateur de donne sur le téléphone</mat-slide-toggle>
+                  >Saisie détaillée des donnes au téléphone</mat-slide-toggle>
                   <p class="hint">
-                    Activé par défaut. Sur chaque donne, un bouton « Calculer le
-                    résultat » ouvre, seulement si la table en a besoin, le calcul
-                    complet au barème FFT : contrat, bouts, points réalisés, petit
-                    au bout, poignées, chelem.
+                    Activée par défaut : la table saisit chaque donne comme elle se
+                    joue (preneur, contrat et bouts, points réalisés ou « fait de /
+                    chuté de », annonces) et le résultat se calcule au barème FFT.
+                    Désactivée : la table saisit le seul résultat noté sur la
+                    feuille de marque.
                   </p>
                 </div>
                 <div class="phone-test">

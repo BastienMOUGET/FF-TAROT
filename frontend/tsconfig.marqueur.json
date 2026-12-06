@@ -1,0 +1,15 @@
+/* Marqueur de tarot autonome : application web indépendante de PABB90,
+   qui partage le calcul des donnes (src/app/shared/tarot-score.ts). */
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./out-tsc/marqueur",
+    "types": []
+  },
+  "include": [
+    "marqueur/src/**/*.ts",
+    "src/app/shared/tarot-score.ts",
+    "src/app/shared/donne.ts",
+    "src/app/shared/donne-editor.ts"
+  ]
+}

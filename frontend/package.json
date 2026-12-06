@@ -4,10 +4,11 @@
   "description": "PABB90 (Petit Au Bout Belfortain 90) — Front Angular pour gestion de tournois de tarot (mode Libre par 4)",
   "scripts": {
     "ng": "ng",
-    "start": "ng serve",
-    "build": "ng build",
-    "watch": "ng build --watch --configuration development",
-    "test": "ng test"
+    "start": "ng serve frontend",
+    "build": "ng build frontend",
+    "build:marqueur": "ng build marqueur",
+    "watch": "ng build frontend --watch --configuration development",
+    "test": "ng test frontend"
   },
   "private": true,
   "packageManager": "npm@10.8.2",

@@ -77,6 +77,51 @@
           "builder": "@angular/build:unit-test"
         }
       }
+    },
+    "marqueur": {
+      "projectType": "application",
+      "root": "",
+      "sourceRoot": "marqueur/src",
+      "prefix": "mq",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "outputPath": "dist/marqueur",
+            "index": "marqueur/src/index.html",
+            "browser": "marqueur/src/main.ts",
+            "tsConfig": "tsconfig.marqueur.json",
+            "baseHref": "./",
+            "assets": [
+              {
+                "glob": "**/*",
+                "input": "marqueur/public"
+              }
+            ],
+            "styles": [
+              "marqueur/src/styles.css"
+            ]
+          },
+          "configurations": {
+            "production": {
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "400kB",
+                  "maximumError": "800kB"
+                }
+              ],
+              "outputHashing": "all"
+            },
+            "development": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true
+            }
+          },
+          "defaultConfiguration": "production"
+        }
+      }
     }
   }
 }

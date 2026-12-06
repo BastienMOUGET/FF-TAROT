@@ -315,6 +315,9 @@ public class ModScoring {
         if (Fld.HasInt(b, "score_o")) { upd.Set("score_o", Fld.IntStr(b, "score_o")) }
 
         if (upd.Sets.Count() == 0) { return ModScoring.HandResponse(db, id) }
+        // Donne modifiée au PC : le détail saisi au téléphone (migration 016)
+        // ne correspondrait plus aux scores.
+        upd.SetNull("detail")
 
         db.Begin()
         let ok: bool = db.Exec(upd.Sql("hand_results"), upd.ParamsWithId(id))

@@ -3,33 +3,33 @@ import { ActivatedRoute } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 
 import { ApiService } from '../../core/api.service';
-import { Seat, TableEntry, TableEntryHand } from '../../core/api.types';
+import { TableEntry, TableEntryHand } from '../../core/api.types';
 import {
-  CONTRACT_LABEL, Contract, DealInput, Handful, Side, Slam, computeDeal,
-} from '../../shared/tarot-score';
+  DonneRow, SEATS, Seat, donneComplete, donneDetail, donneFromHand, donneScore, donneSummary, emptyDonne, signed,
+} from '../../shared/donne';
+import { DonneEditor, DonnePlayer } from '../../shared/donne-editor';
 
-const SEATS: Seat[] = ['N', 'S', 'E', 'O'];
-
-// Une donne saisie au téléphone : le preneur et le résultat de la donne pour
-// lui, tel qu'il est noté sur la feuille de marque (contrat fait ou chuté,
-// valeur). Le preneur marque 3 fois ce résultat, chacun des trois autres son
-// opposé : la somme fait toujours 0. `raw` = donne saisie autrement au PC
-// (sans preneur), affichée telle quelle.
+// Une donne de la table : saisie au téléphone (`d`), ou saisie au PC sous
+// une forme que le téléphone ne sait pas rouvrir (`raw`, affichée telle
+// quelle).
 interface Row {
-  taker: Seat | '';
-  made: boolean;
-  value: string;
+  d: DonneRow | null;
   raw?: Record<Seat, number>;
 }
 
-// Saisie des résultats d'une table sur un téléphone (migration 015), ouverte
-// par le QR code de la feuille de marque, sans compte. La feuille papier
-// reste tenue en parallèle. Chaque donne est enregistrée au fil de l'eau ;
-// sans réseau, le téléphone garde la saisie et la renvoie dès que possible.
+// Saisie des résultats d'une table sur un téléphone (migrations 015 et 016),
+// ouverte par le QR code de la feuille de marque, sans compte. La feuille
+// papier reste tenue en parallèle. Chaque donne se saisit comme elle se
+// joue (A preneur, B contrat et bouts, C points, D annonces, E résultat :
+// composant partagé avec le marqueur autonome) — ou en résultat seul si la
+// saisie détaillée est désactivée dans l'Administration. Une donne terminée
+// se replie ; « Modifier » la rouvre. Enregistrement au fil de l'eau ; sans
+// réseau, le téléphone garde la saisie et la renvoie dès que possible.
 // « Valider la table » transmet le résultat à l'organisateur, qui le
 // confirme au PC.
 @Component({
   selector: 'app-table-entry',
+  imports: [DonneEditor],
   template: `
     <div class="wrap">
       @if (error(); as e) {
@@ -61,103 +61,40 @@ interface Row {
         }
 
         @for (r of rows(); track $index; let i = $index) {
-          <section class="donne" [class.done]="complete(r)">
-            <div class="dh">
-              <span>Donne {{ i + 1 }}</span>
-              @if (editable() && i === rows().length - 1 && rows().length > 1) {
-                <button type="button" class="link" (click)="removeLast()">Supprimer</button>
-              }
-            </div>
+          <section class="donne" [class.done]="isDone(r)">
             @if (r.raw) {
-              <p class="muted">Donne saisie au PC.</p>
-            } @else {
-              <div class="label">Preneur</div>
-              <div class="takers">
-                @for (s of t.seats; track s.seat) {
-                  <!-- Le Relais (table de 3) est un joueur virtuel : il ne prend
-                       pas, il marque ses points comme un défenseur. -->
-                  <button type="button" class="taker" [class.on]="r.taker === s.seat" [disabled]="!editable() || s.is_relais"
-                          [attr.data-seat]="s.seat" (click)="setTaker(i, s.seat)">
-                    <b>{{ s.seat }}</b><small>{{ s.is_relais ? 'Relais' : s.firstname }}</small>
-                  </button>
-                }
-              </div>
-              <div class="label">Résultat de la donne pour le preneur</div>
-              <div class="result">
-                <div class="toggle">
-                  <button type="button" [class.on]="r.made" [disabled]="!editable()" (click)="setMade(i, true)">Fait</button>
-                  <button type="button" [class.on]="!r.made" [class.chute]="!r.made" [disabled]="!editable()" (click)="setMade(i, false)">Chuté</button>
-                </div>
-                <input type="text" inputmode="numeric" pattern="[0-9]*" placeholder="points" [value]="r.value"
-                       [disabled]="!editable()" (input)="setValue(i, $any($event.target).value)" />
-              </div>
-              <!-- Calculateur (option de l'Administration) : ouvert seulement
-                   quand la table en a besoin ; il remplit le résultat. -->
-              @if (editable() && t.calculator_enabled !== false) {
-                @if (calcIndex() !== i) {
-                  <button type="button" class="link calc-open" (click)="openCalc(i)">Calculer le résultat</button>
-                } @else {
-                  <div class="calc">
-                    <div class="label">Contrat</div>
-                    <div class="chips4">
-                      @for (c of contracts; track c) {
-                        <button type="button" [class.on]="calc().contract === c" (click)="setCalc({ contract: c })">{{ contractLabel[c] }}</button>
-                      }
-                    </div>
-                    <div class="label">Bouts du preneur</div>
-                    <div class="chips4">
-                      @for (b of [0, 1, 2, 3]; track b) {
-                        <button type="button" [class.on]="calc().oudlers === b" (click)="setCalc({ oudlers: $any(b) })">{{ b }}</button>
-                      }
-                    </div>
-                    <div class="label">Points réalisés par le preneur (0 à 91)</div>
-                    <input class="calc-points" type="text" inputmode="numeric" pattern="[0-9]*" [value]="calcPoints()"
-                           (input)="setCalcPoints($any($event.target).value)" />
-                    <div class="label">Petit au bout</div>
-                    <div class="chips3">
-                      @for (o of sides; track o[0]) {
-                        <button type="button" [class.on]="calc().petitAuBout === o[0]" (click)="setCalc({ petitAuBout: o[0] })">{{ o[1] }}</button>
-                      }
-                    </div>
-                    <div class="label">Poignée de l'attaque</div>
-                    <div class="chips4">
-                      @for (h of handfuls; track h[0]) {
-                        <button type="button" [class.on]="calc().handfulAttack === h[0]" (click)="setCalc({ handfulAttack: h[0] })">{{ h[1] }}@if (handfulCards()[h[0]]; as n) {<small class="cards">{{ n }} atouts</small>}</button>
-                      }
-                    </div>
-                    <div class="label">Poignée de la défense</div>
-                    <div class="chips4">
-                      @for (h of handfuls; track h[0]) {
-                        <button type="button" [class.on]="calc().handfulDefense === h[0]" (click)="setCalc({ handfulDefense: h[0] })">{{ h[1] }}@if (handfulCards()[h[0]]; as n) {<small class="cards">{{ n }} atouts</small>}</button>
-                      }
-                    </div>
-                    <div class="label">Chelem</div>
-                    <select class="calc-slam" [value]="calc().slam" (change)="setCalc({ slam: $any($event.target).value })">
-                      @for (s of slams; track s[0]) {
-                        <option [value]="s[0]">{{ s[1] }}</option>
-                      }
-                    </select>
-                    @if (calcResult(); as res) {
-                      <div class="calc-res" [class.neg]="res.result < 0">
-                        Contrat {{ res.made ? 'fait' : 'chuté' }} de {{ res.gap }} — résultat
-                        <b>{{ signed(res.result) }}</b>
-                        <small>{{ res.detail }}</small>
-                      </div>
-                    } @else {
-                      <div class="calc-res muted">Indiquez les points réalisés.</div>
-                    }
-                    <div class="calc-actions">
-                      <button type="button" class="link" (click)="calcIndex.set(null)">Fermer</button>
-                      <button type="button" class="use" [disabled]="!calcResult()" (click)="useCalc(i)">Utiliser ce résultat</button>
-                    </div>
-                  </div>
-                }
-              }
-            }
-            @if (complete(r)) {
-              <div class="pts">
+              <div class="fold-head"><b>Donne {{ i + 1 }}</b><span class="fold-sum">saisie au PC</span></div>
+              <div class="pts small">
                 @for (s of seats; track s) {
-                  <span [class.neg]="score(r, s) < 0"><b>{{ s }}</b> {{ signed(score(r, s)) }}</span>
+                  <span [class.neg]="r.raw[s] < 0"><b>{{ s }}</b> {{ signed(r.raw[s]) }}</span>
+                }
+              </div>
+            } @else if (r.d && editable() && (openIndex() === i || !isDone(r))) {
+              <div class="dh">
+                <span>Donne {{ i + 1 }}</span>
+                <span>
+                  @if (isDone(r) && i !== rows().length - 1) {
+                    <button type="button" class="link" (click)="openIndex.set(null)">Fermer</button>
+                  }
+                  @if (i === rows().length - 1 && rows().length > 1) {
+                    <button type="button" class="link danger" (click)="removeLast()">Supprimer</button>
+                  }
+                </span>
+              </div>
+              <app-donne-editor [row]="r.d" [players]="players()" [detailed]="detailed()" (rowChange)="patch(i, $event)" />
+            } @else if (r.d) {
+              <!-- Donne terminée, repliée ; « Modifier » la rouvre tant que la
+                   table n'a pas transmis son résultat. -->
+              <div class="fold-head">
+                <b>Donne {{ i + 1 }}</b>
+                <span class="fold-sum">{{ takerName(r.d) }} · {{ summary(r.d) }}</span>
+                @if (editable()) {
+                  <button type="button" class="link" (click)="openIndex.set(i)">Modifier</button>
+                }
+              </div>
+              <div class="pts small">
+                @for (s of seats; track s) {
+                  <span [class.neg]="rowScore(r, s) < 0"><b>{{ s }}</b> {{ signed(rowScore(r, s)) }}</span>
                 }
               </div>
             }
@@ -186,59 +123,38 @@ interface Row {
     .wrap { max-width: 520px; margin: 0 auto; padding: 12px 12px 40px; font-size: 16px; color: #1c2333; }
     header { margin: 4px 0 12px; }
     .title { font-size: 1.35em; font-weight: 700; }
-    .sub { color: #5b6478; font-size: 0.9em; }
-    .players { background: #fff; border-radius: 10px; padding: 6px 10px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+    .sub { color: #5b6478; font-size: .9em; }
+    .players, .donne { background: #fff; border-radius: 10px; padding: 8px 10px; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
     .player { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
     .player + .player { border-top: 1px solid #eef0f4; }
     .pname { flex: 1; }
     .ptot { font-weight: 700; font-variant-numeric: tabular-nums; }
     .seat { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 6px; font-weight: 700; }
-    [data-seat='N'] .seat, .seat[data-seat='N'], .taker[data-seat='N'].on { background: #ffb74d; color: #4e342e; }
-    .seat[data-seat='S'], .taker[data-seat='S'].on { background: #4fc3f7; color: #01579b; }
-    .seat[data-seat='E'], .taker[data-seat='E'].on { background: #ff8a65; color: #4e342e; }
-    .seat[data-seat='O'], .taker[data-seat='O'].on { background: #aed581; color: #33691e; }
-    .donne { background: #fff; border-radius: 10px; padding: 10px; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.08); border-left: 4px solid #cfd6e4; }
+    .seat[data-seat='N'] { background: #ffb74d; color: #4e342e; }
+    .seat[data-seat='S'] { background: #4fc3f7; color: #01579b; }
+    .seat[data-seat='E'] { background: #ff8a65; color: #4e342e; }
+    .seat[data-seat='O'] { background: #aed581; color: #33691e; }
+    .donne { border-left: 4px solid #cfd6e4; }
     .donne.done { border-left-color: #2e7d32; }
-    .dh { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 6px; }
-    .label { font-size: 0.82em; color: #5b6478; margin: 6px 0 4px; }
-    .takers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-    .taker { display: flex; flex-direction: column; align-items: center; padding: 8px 2px; border: 1px solid #cfd6e4; border-radius: 8px; background: #fff; font-size: 1em; }
-    .taker small { font-size: 0.7em; color: inherit; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .taker.on { border-color: transparent; font-weight: 700; }
-    .result { display: flex; gap: 8px; align-items: stretch; }
-    .toggle { display: flex; border: 1px solid #cfd6e4; border-radius: 8px; overflow: hidden; }
-    .toggle button { border: none; background: #fff; padding: 0 14px; font-size: 1em; }
-    .toggle button.on { background: #2e7d32; color: #fff; font-weight: 700; }
-    .toggle button.on.chute { background: #c62828; }
-    .result input { flex: 1; min-width: 0; font-size: 1.3em; padding: 8px 10px; border: 1px solid #cfd6e4; border-radius: 8px; text-align: right; }
-    .pts { display: flex; justify-content: space-between; margin-top: 8px; font-variant-numeric: tabular-nums; }
+    .dh { display: flex; justify-content: space-between; align-items: center; font-weight: 700; }
+    .fold-head { display: flex; align-items: center; gap: 8px; }
+    .fold-sum { flex: 1; color: #5b6478; font-size: .9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pts { display: flex; justify-content: space-between; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .small { font-size: .88em; }
     .neg { color: #c62828; }
     .add, .validate { display: block; width: 100%; padding: 14px; font-size: 1.05em; border-radius: 10px; margin-top: 10px; border: 1px solid #1565c0; }
     .add { background: #fff; color: #1565c0; }
     .validate { background: #1565c0; color: #fff; font-weight: 700; }
-    button:disabled { opacity: 0.45; }
-    .link { background: none; border: none; color: #c62828; font-size: 0.9em; }
-    .save { text-align: center; color: #2e7d32; font-size: 0.9em; margin-top: 10px; }
+    button:disabled { opacity: .45; }
+    .link { background: none; border: none; color: #1565c0; font-size: .95em; padding: 6px 0; }
+    .link.danger { color: #c62828; }
+    .save { text-align: center; color: #2e7d32; font-size: .9em; margin-top: 10px; }
     .save.warn { color: #b26a00; }
     .banner { padding: 10px 12px; border-radius: 8px; margin: 0 0 12px; }
     .banner.info { background: #e3f2fd; color: #0d47a1; }
     .banner.ok { background: #e8f5e9; color: #1b5e20; }
     .banner.err { background: #ffebee; color: #b71c1c; }
     .muted { color: #5b6478; }
-    .calc-open { color: #1565c0; padding: 8px 0 0; font-size: 0.95em; }
-    .calc { margin-top: 10px; padding: 10px; border-radius: 8px; background: #f3f6fb; border: 1px solid #d6deeb; }
-    .chips4, .chips3 { display: grid; gap: 6px; }
-    .chips4 { grid-template-columns: repeat(4, 1fr); }
-    .chips3 { grid-template-columns: repeat(3, 1fr); }
-    .chips4 button, .chips3 button { padding: 9px 2px; border: 1px solid #cfd6e4; border-radius: 8px; background: #fff; font-size: 0.9em; }
-    .chips4 button.on, .chips3 button.on { background: #1565c0; color: #fff; border-color: #1565c0; font-weight: 700; }
-    .calc-points, .calc-slam { width: 100%; box-sizing: border-box; font-size: 1.1em; padding: 8px 10px; border: 1px solid #cfd6e4; border-radius: 8px; background: #fff; }
-    .calc-res { margin-top: 10px; font-size: 1.05em; }
-    .cards { display: block; font-size: 0.72em; opacity: 0.8; }
-    .calc-res b { font-size: 1.2em; }
-    .calc-res small { display: block; color: #5b6478; font-size: 0.8em; margin-top: 2px; }
-    .calc-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
-    .use { padding: 10px 14px; border-radius: 8px; border: none; background: #1565c0; color: #fff; font-weight: 700; font-size: 0.95em; }
   `,
 })
 export class TableEntryPage implements OnInit, OnDestroy {
@@ -246,36 +162,12 @@ export class TableEntryPage implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
 
   readonly seats = SEATS;
-  // Calculateur de donne (une donne à la fois).
-  readonly contracts: Contract[] = ['prise', 'garde', 'garde_sans', 'garde_contre'];
-  readonly contractLabel = CONTRACT_LABEL;
-  readonly sides: [Side, string][] = [['none', 'Aucun'], ['attack', 'Attaque'], ['defense', 'Défense']];
-  readonly handfuls: [Handful, string][] = [['none', 'Aucune'], ['simple', 'Simple'], ['double', 'Double'], ['triple', 'Triple']];
-  readonly slams: [Slam, string][] = [
-    ['none', 'Aucun'],
-    ['announced_made', 'Annoncé et réalisé (+400)'],
-    ['unannounced_made', 'Non annoncé, réalisé (+200)'],
-    ['announced_failed', 'Annoncé, non réalisé (−200)'],
-    ['defense', 'Réalisé par la défense (+200 par défenseur)'],
-  ];
-  // Poignées : mêmes points (20, 30, 40) ; nombre d'atouts à montrer selon
-  // la table — 10, 13, 15 à 4 joueurs ; 13, 15, 18 sur une table de 3 avec
-  // Relais (barème validé par le club le 2026-12-06).
-  handfulCards = computed<Record<Handful, number>>(() =>
-    this.entry()?.seats.some((s) => s.is_relais)
-      ? { none: 0, simple: 13, double: 15, triple: 18 }
-      : { none: 0, simple: 10, double: 13, triple: 15 }
-  );
-  calcIndex = signal<number | null>(null);
-  calc = signal<Omit<DealInput, 'points'>>(this.freshCalc());
-  calcPoints = signal('');
-  calcResult = computed(() => {
-    const raw = this.calcPoints().trim();
-    if (!/^\d+$/.test(raw) || Number(raw) > 91) return null;
-    return computeDeal({ ...this.calc(), points: Number(raw) });
-  });
+  readonly signed = signed;
+  readonly summary = donneSummary;
   entry = signal<TableEntry | null>(null);
   rows = signal<Row[]>([]);
+  // Donne ouverte ; les donnes terminées sont repliées.
+  openIndex = signal<number | null>(null);
   error = signal<string | null>(null);
   saveState = signal<'saved' | 'saving' | 'offline' | 'error'>('saved');
   saveError = signal('');
@@ -287,22 +179,26 @@ export class TableEntryPage implements OnInit, OnDestroy {
   private poll: ReturnType<typeof setInterval> | null = null;
 
   editable = computed(() => this.entry()?.status === 'open');
+  // Saisie détaillée (option de l'Administration, activée par défaut) ;
+  // sinon, le seul résultat noté sur la feuille.
+  detailed = computed(() => this.entry()?.calculator_enabled !== false);
+  players = computed<DonnePlayer[]>(() =>
+    (this.entry()?.seats ?? []).map((s) => ({ seat: s.seat, name: s.firstname || s.name, relais: s.is_relais }))
+  );
   totals = computed(() => {
     const t: Record<Seat, number> = { N: 0, S: 0, E: 0, O: 0 };
-    for (const r of this.rows()) if (this.complete(r)) for (const s of SEATS) t[s] += this.score(r, s);
+    for (const r of this.rows()) for (const s of SEATS) t[s] += this.rowScore(r, s);
     return t;
   });
   lastComplete = computed(() => {
     const r = this.rows();
-    return r.length > 0 && this.complete(r[r.length - 1]);
+    return r.length > 0 && this.isDone(r[r.length - 1]);
   });
-  // Toutes les donnes commencées doivent être complètes.
-  canSubmit = computed(
-    () => this.rows().some((r) => this.complete(r)) && this.rows().every((r) => this.complete(r) || this.blank(r))
-  );
+  // Au moins une donne, et toutes les donnes commencées complètes.
+  canSubmit = computed(() => this.rows().some((r) => this.isDone(r)) && this.rows().every((r) => this.isDone(r) || this.blank(r)));
 
   private get storeKey(): string {
-    return `pabb90-table-${this.roundId}-${this.table}-${this.token}`;
+    return `pabb90-table-v2-${this.roundId}-${this.table}-${this.token}`;
   }
 
   ngOnInit(): void {
@@ -324,6 +220,24 @@ export class TableEntryPage implements OnInit, OnDestroy {
     if (this.saveTimer) clearTimeout(this.saveTimer);
   }
 
+  isDone(r: Row): boolean {
+    return !!r.raw || (!!r.d && donneComplete(r.d));
+  }
+  private blank(r: Row): boolean {
+    return !!r.d && !r.d.taker && !r.d.contract && r.d.oudlers === null && !r.d.points && !r.d.gap && !r.d.resultValue;
+  }
+  rowScore(r: Row, s: Seat): number {
+    if (r.raw) return r.raw[s];
+    return r.d ? donneScore(r.d, s) : 0;
+  }
+  takerName(d: DonneRow): string {
+    return this.players().find((p) => p.seat === d.taker)?.name ?? '';
+  }
+
+  private newRow(): Row {
+    return { d: emptyDonne(this.detailed() ? 'points' : 'result') };
+  }
+
   private load(first: boolean): void {
     this.api.tableEntry(this.roundId, this.table, this.token).subscribe({
       next: (t) => {
@@ -331,13 +245,17 @@ export class TableEntryPage implements OnInit, OnDestroy {
         this.entry.set(t);
         this.error.set(null);
         const local = this.readLocal();
-        if (first && t.status === 'open' && local && local.some((r) => this.complete(r)) && local.length >= t.hands.length) {
+        if (first && t.status === 'open' && local && local.some((r) => this.isDone(r)) && local.length >= t.hands.length) {
           // Saisie gardée sur le téléphone (coupure du réseau, page rechargée).
           this.rows.set(local);
           this.flush();
         } else if (first || !wasOpen) {
           this.rows.set(this.fromHands(t.hands));
         }
+        // La donne en cours (la dernière, si elle est à compléter) reste
+        // ouverte pendant la saisie, même une fois complète.
+        const rows = this.rows();
+        this.openIndex.set(rows.length > 0 && !this.isDone(rows[rows.length - 1]) ? rows.length - 1 : null);
       },
       error: (e: HttpErrorResponse) => {
         if (e.status === 404) this.error.set('Ce QR code ne correspond à aucune table : vérifiez la feuille de marque.');
@@ -348,104 +266,41 @@ export class TableEntryPage implements OnInit, OnDestroy {
 
   private fromHands(hands: TableEntryHand[]): Row[] {
     const rows: Row[] = hands.map((h) => {
-      const sc: Record<Seat, number> = { N: h.score_n, S: h.score_s, E: h.score_e, O: h.score_o };
-      if (h.taker_seat) {
-        const d = sc[h.taker_seat] / 3;
-        const others = SEATS.filter((s) => s !== h.taker_seat);
-        if (Number.isInteger(d) && others.every((s) => sc[s] === -d)) {
-          return { taker: h.taker_seat, made: d >= 0, value: String(Math.abs(d)) };
-        }
-      }
-      return { taker: '', made: true, value: '', raw: sc };
+      const d = donneFromHand(h);
+      return d ? { d } : { d: null, raw: { N: h.score_n, S: h.score_s, E: h.score_e, O: h.score_o } };
     });
-    if (this.entry()?.status === 'open' && (rows.length === 0 || this.complete(rows[rows.length - 1]))) rows.push(this.emptyRow());
+    if (this.entry()?.status === 'open' && (rows.length === 0 || this.isDone(rows[rows.length - 1]))) rows.push(this.newRow());
     return rows;
   }
 
-  private emptyRow(): Row {
-    return { taker: '', made: true, value: '' };
-  }
-
-  complete(r: Row): boolean {
-    return !!r.raw || (r.taker !== '' && r.value.trim() !== '' && /^\d+$/.test(r.value.trim()));
-  }
-
-  private blank(r: Row): boolean {
-    return !r.raw && r.taker === '' && r.value.trim() === '';
-  }
-
-  score(r: Row, s: Seat): number {
-    if (r.raw) return r.raw[s];
-    if (!this.complete(r)) return 0;
-    const d = (r.made ? 1 : -1) * Number(r.value);
-    const v = s === r.taker ? 3 * d : -d;
-    return v === 0 ? 0 : v;
-  }
-
-  signed(v: number): string {
-    return v > 0 ? `+${v}` : String(v);
-  }
-
-  private freshCalc(): Omit<DealInput, 'points'> {
-    return { contract: 'garde', oudlers: 1, petitAuBout: 'none', handfulAttack: 'none', handfulDefense: 'none', slam: 'none' };
-  }
-
-  openCalc(i: number): void {
-    this.calc.set(this.freshCalc());
-    this.calcPoints.set('');
-    this.calcIndex.set(i);
-  }
-
-  setCalc(p: Partial<Omit<DealInput, 'points'>>): void {
-    this.calc.update((c) => ({ ...c, ...p }));
-  }
-
-  setCalcPoints(v: string): void {
-    this.calcPoints.set(v.replace(/\D/g, ''));
-  }
-
-  // Le résultat calculé remplit la donne : fait/chuté selon son signe.
-  useCalc(i: number): void {
-    const res = this.calcResult();
-    if (!res) return;
-    this.patch(i, { made: res.result >= 0, value: String(Math.abs(res.result)) });
-    this.calcIndex.set(null);
-  }
-
-  setTaker(i: number, s: Seat): void {
-    this.patch(i, { taker: s });
-  }
-  setMade(i: number, made: boolean): void {
-    this.patch(i, { made });
-  }
-  setValue(i: number, v: string): void {
-    this.patch(i, { value: v.replace(/\D/g, '') });
-  }
-
   addRow(): void {
-    this.rows.update((r) => [...r, this.emptyRow()]);
+    this.rows.update((r) => [...r, this.newRow()]);
+    this.openIndex.set(this.rows().length - 1);
   }
 
   removeLast(): void {
+    if (!confirm('Supprimer la dernière donne ?')) return;
     this.rows.update((r) => r.slice(0, -1));
+    this.openIndex.set(null);
     this.scheduleSave();
   }
 
-  private patch(i: number, p: Partial<Row>): void {
-    this.rows.update((rows) => rows.map((r, k) => (k === i ? { ...r, ...p } : r)));
+  patch(i: number, p: Partial<DonneRow>): void {
+    this.rows.update((rows) => rows.map((r, k) => (k === i && r.d ? { d: { ...r.d, ...p } } : r)));
     this.scheduleSave();
   }
 
   private hands(): TableEntryHand[] {
     return this.rows()
-      .filter((r) => this.complete(r))
+      .filter((r) => this.isDone(r))
       .map((r, k) => ({
         hand_number: k + 1,
-        taker_seat: r.raw ? null : (r.taker as Seat),
-        score_n: this.score(r, 'N'),
-        score_s: this.score(r, 'S'),
-        score_e: this.score(r, 'E'),
-        score_o: this.score(r, 'O'),
+        taker_seat: r.d ? (r.d.taker as Seat) : null,
+        score_n: this.rowScore(r, 'N'),
+        score_s: this.rowScore(r, 'S'),
+        score_e: this.rowScore(r, 'E'),
+        score_o: this.rowScore(r, 'O'),
+        detail: r.d ? donneDetail(r.d) : null,
       }));
   }
 
@@ -486,6 +341,7 @@ export class TableEntryPage implements OnInit, OnDestroy {
           next: (t) => {
             this.entry.set(t);
             this.rows.set(this.fromHands(t.hands));
+            this.openIndex.set(null);
             this.saveState.set('saved');
             this.clearLocal();
           },

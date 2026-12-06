@@ -1,0 +1,109 @@
+/* Marqueur de tarot : pensé pour un téléphone, polices du système (aucune
+   ressource externe, pour fonctionner sans connexion). */
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #f3f5f9; color: #1c2333; }
+body {
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-size: 16px;
+  -webkit-text-size-adjust: 100%;
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { opacity: 0.4; cursor: default; }
+
+.wrap { max-width: 520px; margin: 0 auto; padding: 14px 12px 48px; }
+h1 { font-size: 1.35em; margin: 6px 0 12px; }
+h2 { font-size: 1.05em; margin: 22px 0 8px; }
+.m0 { margin-top: 0; }
+.sub, .muted { color: #5b6478; }
+.sub { margin: 0; font-size: 0.9em; }
+.center { text-align: center; }
+.foot { margin-top: 32px; font-size: 0.78em; color: #6b7487; text-align: center; }
+
+.brand { display: flex; align-items: center; gap: 12px; margin: 8px 0 18px; }
+.brand img { width: 56px; height: 56px; }
+.brand h1 { margin: 0; }
+.top { margin-bottom: 4px; }
+.top h1 { margin-top: 2px; }
+
+.card { background: #fff; border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
+.game-card { display: flex; align-items: center; gap: 8px; }
+.game-open { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: none; border: none; padding: 4px 0; }
+.game-open .muted { font-size: 0.85em; }
+
+.primary, .secondary { display: block; width: 100%; padding: 14px; border-radius: 10px; margin-top: 10px; font-size: 1.05em; }
+.primary { background: #1565c0; color: #fff; border: none; font-weight: 700; }
+.secondary { background: #fff; color: #1565c0; border: 1px solid #1565c0; }
+.link { background: none; border: none; color: #1565c0; padding: 8px 0; }
+.link.danger { color: #c62828; }
+
+.label { font-size: 0.82em; color: #5b6478; margin: 10px 0 4px; }
+.field { width: 100%; padding: 10px 12px; border: 1px solid #cfd6e4; border-radius: 8px; background: #fff; font-size: 1.05em; }
+.field.num { text-align: right; font-size: 1.3em; flex: 1; min-width: 0; }
+.name-row { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+
+.players .player, .card .player { display: flex; align-items: center; gap: 10px; padding: 7px 0; }
+.player + .player { border-top: 1px solid #eef0f4; }
+.pname { flex: 1; }
+.ptot { font-weight: 700; font-variant-numeric: tabular-nums; }
+.place { width: 28px; text-align: center; font-weight: 700; color: #1565c0; }
+.neg { color: #c62828; }
+
+.seat { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 6px; font-weight: 700; flex: none; }
+.seat[data-seat='N'], .taker[data-seat='N'].on { background: #ffb74d; color: #4e342e; }
+.seat[data-seat='S'], .taker[data-seat='S'].on { background: #4fc3f7; color: #01579b; }
+.seat[data-seat='E'], .taker[data-seat='E'].on { background: #ff8a65; color: #4e342e; }
+.seat[data-seat='O'], .taker[data-seat='O'].on { background: #aed581; color: #33691e; }
+
+.donne { border-left: 4px solid #cfd6e4; }
+.donne.done { border-left-color: #2e7d32; }
+.dh { display: flex; justify-content: space-between; align-items: center; font-weight: 700; }
+.takers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.taker { display: flex; flex-direction: column; align-items: center; padding: 8px 2px; border: 1px solid #cfd6e4; border-radius: 8px; background: #fff; }
+.taker small { font-size: 0.7em; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.taker.on { border-color: transparent; font-weight: 700; }
+.result { display: flex; gap: 8px; }
+.toggle { display: flex; border: 1px solid #cfd6e4; border-radius: 8px; overflow: hidden; background: #fff; }
+.toggle button { border: none; background: #fff; padding: 0 14px; }
+.toggle.wide button { flex: 1; padding: 12px 6px; }
+.toggle button.on { background: #2e7d32; color: #fff; font-weight: 700; }
+.toggle button.on.chute { background: #c62828; }
+.toggle.wide button.on { background: #1565c0; }
+.pts { display: flex; justify-content: space-between; margin-top: 8px; font-variant-numeric: tabular-nums; }
+
+.calc-open { padding-bottom: 0; }
+.calc { margin-top: 10px; padding: 10px; border-radius: 8px; background: #f3f6fb; border: 1px solid #d6deeb; }
+.chips { display: grid; gap: 6px; }
+.chips.c4 { grid-template-columns: repeat(4, 1fr); }
+.chips.c3 { grid-template-columns: repeat(3, 1fr); }
+.chips button { padding: 9px 2px; border: 1px solid #cfd6e4; border-radius: 8px; background: #fff; font-size: 0.9em; }
+.chips button small { display: block; font-size: 0.75em; opacity: 0.8; }
+.chips button.on { background: #1565c0; color: #fff; border-color: #1565c0; font-weight: 700; }
+.calc-res { margin-top: 10px; }
+.calc-res b { font-size: 1.2em; }
+.calc-res small { display: block; color: #5b6478; font-size: 0.8em; margin-top: 2px; }
+.calc-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+.use { padding: 10px 14px; border-radius: 8px; border: none; background: #1565c0; color: #fff; font-weight: 700; }
+
+/* Donne saisie comme elle se joue : A preneur, B contrat et bouts, C points,
+   D annonces (volet), E résultat. */
+.hint { color: #1565c0; font-weight: 600; }
+.small { font-size: 0.85em; }
+.toggle.small button { padding: 9px 4px; font-size: 0.9em; }
+.toggle + .field.num, .toggle.wide + .field { margin-top: 8px; }
+.toggle.wide.small + .result { margin-top: 8px; }
+.annonces-toggle {
+  display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 12px; padding: 10px 12px;
+  border: 1px solid #d6deeb; border-radius: 8px; background: #f7f9fc; text-align: left; font-weight: 600;
+}
+.annonces-toggle .muted { flex: 1; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chev { color: #5b6478; }
+.res { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: #e8f5e9; color: #1b5e20; }
+.res.neg { background: #ffebee; color: #b71c1c; }
+.res small { display: block; color: #5b6478; font-size: 0.8em; margin-top: 2px; }
+
+/* Donne terminée, repliée (« Modifier » la rouvre). */
+.folded .fold-head { display: flex; align-items: center; gap: 8px; }
+.fold-sum { flex: 1; color: #5b6478; font-size: 0.9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folded .link { padding: 4px 0; }
+.pts.small { font-size: 0.88em; margin-top: 4px; }
