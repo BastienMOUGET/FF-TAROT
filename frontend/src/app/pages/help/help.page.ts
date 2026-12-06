@@ -245,6 +245,20 @@ import { environment } from '../../../environments/environment';
           totaux. La feuille papier reste tenue en parallèle.
         </p>
         <p>
+          <strong>Calculateur</strong> — en cas de besoin, « Calculer le
+          résultat » ouvre, sur une donne, le calcul complet au barème FFT :
+          contrat (Prise ×1, Garde ×2, Garde sans ×4, Garde contre ×6), bouts
+          (56, 51, 41 ou 36 points à faire), points réalisés, petit au bout
+          (10, multiplié), poignées (20, 30, 40, non multipliées, cumulées au
+          profit du camp qui gagne la donne), chelem (annoncé +400, non annoncé
+          +200, annoncé chuté −200, réalisé par la défense +200 pour chaque
+          défenseur). Le résultat se reporte dans la donne. L'option se règle
+          dans Administration › Paramètres (activée par défaut). Poignées :
+          10, 13 ou 15 atouts à 4 joueurs ; 13, 15 ou 18 sur une table de 3,
+          pour les mêmes points. Sur une table de 3, le Relais ne prend pas :
+          il marque ses points comme un défenseur, comme sur la feuille.
+        </p>
+        <p>
           À la dernière donne, « Valider la table » transmet le résultat. Sur
           le PC, la table apparaît « à confirmer » (icône de téléphone) : on
           vérifie avec la feuille, puis « Valider le résultat de la table »

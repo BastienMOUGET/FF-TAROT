@@ -211,6 +211,7 @@ export interface Settings {
   barcode_enabled?: string | null;
   phone_entry_enabled?: string | null;
   phone_base_url?: string | null;
+  calculator_enabled?: string | null;
   [key: string]: string | null | undefined;
 }
 
@@ -339,6 +340,8 @@ export interface TableEntry {
   seats: { seat: Seat; name: string; firstname: string; is_relais: boolean }[];
   status: TableEntryStatus;
   hands: TableEntryHand[];
+  // Calculateur de donne au téléphone (option de l'Administration).
+  calculator_enabled?: boolean;
 }
 
 export interface RankingEntry {

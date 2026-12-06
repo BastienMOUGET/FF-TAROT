@@ -398,6 +398,19 @@ import { UserDialog } from './dialogs/user-dialog';
                          (change)="saveSetting('phone_base_url', $any($event.target).value)" />
                   <mat-hint>Vide = {{ appSettings.phoneBaseUrl() }} (point d'accès mobile de Windows). Sinon, l'adresse du PC sur le Wi-Fi, avec « :3000 ».</mat-hint>
                 </mat-form-field>
+                <div class="setting-toggle">
+                  <mat-slide-toggle
+                    [checked]="appSettings.values().calculator_enabled !== '0'"
+                    [disabled]="!isAdmin()"
+                    (change)="saveSetting('calculator_enabled', $event.checked ? '1' : '0')"
+                  >Calculateur de donne sur le téléphone</mat-slide-toggle>
+                  <p class="hint">
+                    Activé par défaut. Sur chaque donne, un bouton « Calculer le
+                    résultat » ouvre, seulement si la table en a besoin, le calcul
+                    complet au barème FFT : contrat, bouts, points réalisés, petit
+                    au bout, poignées, chelem.
+                  </p>
+                </div>
                 <div class="phone-test">
                   <app-qr-code [value]="appSettings.phoneBaseUrl() + '/aide'" [size]="96" />
                   <span>Test : un téléphone qui scanne ce code doit ouvrir la Notice. Sinon, vérifiez le Wi-Fi et l'adresse ci-dessus.</span>
@@ -617,7 +630,8 @@ export class AdminPage implements OnInit {
       | 'season_start_month'
       | 'barcode_enabled'
       | 'phone_entry_enabled'
-      | 'phone_base_url',
+      | 'phone_base_url'
+      | 'calculator_enabled',
     value: unknown
   ): void {
     const v = value === null || value === undefined || value === '' ? '' : String(value);

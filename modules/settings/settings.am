@@ -10,7 +10,9 @@ import Amalgame.Json
 // season_start_month (1–12 : début de la saison d'adhésion, 014),
 // barcode_enabled ('1' / '0' : lecteur de codes-barres des cartes),
 // phone_entry_enabled ('1' / '0' : saisie des tables sur téléphone, 015),
-// phone_base_url (adresse du PC vue des téléphones, ex. http://192.168.137.1:3000).
+// phone_base_url (adresse du PC vue des téléphones, ex. http://192.168.137.1:3000),
+// calculator_enabled ('0' = calculateur de donne du téléphone désactivé ;
+// absent ou '1' = activé, réglage par défaut).
 public class ModSettings {
 
     // GET /api/settings → { "clé": "valeur", ... } (valeurs en chaînes)
@@ -42,6 +44,7 @@ public class ModSettings {
         keys.Add("barcode_enabled")
         keys.Add("phone_entry_enabled")
         keys.Add("phone_base_url")
+        keys.Add("calculator_enabled")
         db.Begin()
         for k in keys {
             // Fld.HasStr ignore la chaîne vide ; on lit la valeur brute pour

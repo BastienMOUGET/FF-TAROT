@@ -60,9 +60,39 @@ Android connecté au point d'accès mobile du PC (192.168.137.1), saisie,
 validation par la table et confirmation au PC concluantes. Premier essai
 sur le Wi-Fi invités de la box : échec attendu (appareils isolés).
 
-À faire (étapes suivantes) : calcul complet d'une donne en option
-(contrat, bouts, points, petit au bout, poignées, chelem), sur barème à
-valider avec le club.
+### Calculateur de donne au téléphone (étape 2)
+
+Barème validé par le club le 2026-12-06 (règles FFT) : points à faire 56 /
+51 / 41 / 36 selon les bouts ; base 25 + écart ; petit au bout 10 ;
+multiplicateur Prise ×1, Garde ×2, Garde sans ×4, Garde contre ×6 ;
+poignées 20 / 30 / 40 non multipliées, celles de l'attaque et de la défense
+cumulées au profit du camp qui gagne la donne ; chelem annoncé +400, non
+annoncé +200, annoncé chuté −200, réalisé par la défense +200 pour chaque
+défenseur. Le preneur marque 3 fois le résultat, chaque défenseur l'opposé.
+
+- Option « Calculateur de donne sur le téléphone » (Administration ›
+  Paramètres), **activée par défaut** (`calculator_enabled`, absent = oui).
+- Au téléphone, le calculateur ne s'ouvre que sur demande (« Calculer le
+  résultat » sur une donne) et reporte le résultat dans la donne. Pas de
+  calculateur sur le PC (choix du club : c'est l'affaire de la table).
+- `shared/tarot-score.ts`, testé par `tarot-score.spec.ts` (12 cas).
+- Tables de 3 (précision du club) : résultats comptés comme à 4, avec
+  points attribués au Relais ; poignées de 13, 15 ou 18 atouts (20, 30,
+  40 points), contre 10, 13 ou 15 à 4 — le calculateur affiche le bon
+  nombre d'atouts. Le Relais, joueur virtuel, n'est plus proposé comme
+  preneur au téléphone.
+- Pas de migration.
+
+#### Vérifié
+
+Tests unitaires du barème (12 cas : bouts, multiplicateurs, petit au bout
+des deux camps, poignées cumulées, chelems dont celui de la défense).
+Au téléphone : garde 2 bouts 49 points petit au bout → +86 (N +258) ;
+prise chutée de 16 avec poignées des deux camps → −91 (S −273) ; chelem
+de la défense → −281 ; « Fermer » sans report ; option désactivée → plus
+de bouton. Réglage absent → calculateur proposé. Table de 3 : Relais non
+preneur, poignées 13/15/18, Relais crédité comme défenseur ; table de 4 :
+quatre preneurs possibles, poignées 10/13/15.
 
 ---
 

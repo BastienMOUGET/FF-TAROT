@@ -4,6 +4,9 @@ import { HttpErrorResponse } from '@angular/common/http';
 
 import { ApiService } from '../../core/api.service';
 import { Seat, TableEntry, TableEntryHand } from '../../core/api.types';
+import {
+  CONTRACT_LABEL, Contract, DealInput, Handful, Side, Slam, computeDeal,
+} from '../../shared/tarot-score';
 
 const SEATS: Seat[] = ['N', 'S', 'E', 'O'];
 
@@ -71,7 +74,9 @@ interface Row {
               <div class="label">Preneur</div>
               <div class="takers">
                 @for (s of t.seats; track s.seat) {
-                  <button type="button" class="taker" [class.on]="r.taker === s.seat" [disabled]="!editable()"
+                  <!-- Le Relais (table de 3) est un joueur virtuel : il ne prend
+                       pas, il marque ses points comme un défenseur. -->
+                  <button type="button" class="taker" [class.on]="r.taker === s.seat" [disabled]="!editable() || s.is_relais"
                           [attr.data-seat]="s.seat" (click)="setTaker(i, s.seat)">
                     <b>{{ s.seat }}</b><small>{{ s.is_relais ? 'Relais' : s.firstname }}</small>
                   </button>
@@ -86,6 +91,68 @@ interface Row {
                 <input type="text" inputmode="numeric" pattern="[0-9]*" placeholder="points" [value]="r.value"
                        [disabled]="!editable()" (input)="setValue(i, $any($event.target).value)" />
               </div>
+              <!-- Calculateur (option de l'Administration) : ouvert seulement
+                   quand la table en a besoin ; il remplit le résultat. -->
+              @if (editable() && t.calculator_enabled !== false) {
+                @if (calcIndex() !== i) {
+                  <button type="button" class="link calc-open" (click)="openCalc(i)">Calculer le résultat</button>
+                } @else {
+                  <div class="calc">
+                    <div class="label">Contrat</div>
+                    <div class="chips4">
+                      @for (c of contracts; track c) {
+                        <button type="button" [class.on]="calc().contract === c" (click)="setCalc({ contract: c })">{{ contractLabel[c] }}</button>
+                      }
+                    </div>
+                    <div class="label">Bouts du preneur</div>
+                    <div class="chips4">
+                      @for (b of [0, 1, 2, 3]; track b) {
+                        <button type="button" [class.on]="calc().oudlers === b" (click)="setCalc({ oudlers: $any(b) })">{{ b }}</button>
+                      }
+                    </div>
+                    <div class="label">Points réalisés par le preneur (0 à 91)</div>
+                    <input class="calc-points" type="text" inputmode="numeric" pattern="[0-9]*" [value]="calcPoints()"
+                           (input)="setCalcPoints($any($event.target).value)" />
+                    <div class="label">Petit au bout</div>
+                    <div class="chips3">
+                      @for (o of sides; track o[0]) {
+                        <button type="button" [class.on]="calc().petitAuBout === o[0]" (click)="setCalc({ petitAuBout: o[0] })">{{ o[1] }}</button>
+                      }
+                    </div>
+                    <div class="label">Poignée de l'attaque</div>
+                    <div class="chips4">
+                      @for (h of handfuls; track h[0]) {
+                        <button type="button" [class.on]="calc().handfulAttack === h[0]" (click)="setCalc({ handfulAttack: h[0] })">{{ h[1] }}@if (handfulCards()[h[0]]; as n) {<small class="cards">{{ n }} atouts</small>}</button>
+                      }
+                    </div>
+                    <div class="label">Poignée de la défense</div>
+                    <div class="chips4">
+                      @for (h of handfuls; track h[0]) {
+                        <button type="button" [class.on]="calc().handfulDefense === h[0]" (click)="setCalc({ handfulDefense: h[0] })">{{ h[1] }}@if (handfulCards()[h[0]]; as n) {<small class="cards">{{ n }} atouts</small>}</button>
+                      }
+                    </div>
+                    <div class="label">Chelem</div>
+                    <select class="calc-slam" [value]="calc().slam" (change)="setCalc({ slam: $any($event.target).value })">
+                      @for (s of slams; track s[0]) {
+                        <option [value]="s[0]">{{ s[1] }}</option>
+                      }
+                    </select>
+                    @if (calcResult(); as res) {
+                      <div class="calc-res" [class.neg]="res.result < 0">
+                        Contrat {{ res.made ? 'fait' : 'chuté' }} de {{ res.gap }} — résultat
+                        <b>{{ signed(res.result) }}</b>
+                        <small>{{ res.detail }}</small>
+                      </div>
+                    } @else {
+                      <div class="calc-res muted">Indiquez les points réalisés.</div>
+                    }
+                    <div class="calc-actions">
+                      <button type="button" class="link" (click)="calcIndex.set(null)">Fermer</button>
+                      <button type="button" class="use" [disabled]="!calcResult()" (click)="useCalc(i)">Utiliser ce résultat</button>
+                    </div>
+                  </div>
+                }
+              }
             }
             @if (complete(r)) {
               <div class="pts">
@@ -158,6 +225,20 @@ interface Row {
     .banner.ok { background: #e8f5e9; color: #1b5e20; }
     .banner.err { background: #ffebee; color: #b71c1c; }
     .muted { color: #5b6478; }
+    .calc-open { color: #1565c0; padding: 8px 0 0; font-size: 0.95em; }
+    .calc { margin-top: 10px; padding: 10px; border-radius: 8px; background: #f3f6fb; border: 1px solid #d6deeb; }
+    .chips4, .chips3 { display: grid; gap: 6px; }
+    .chips4 { grid-template-columns: repeat(4, 1fr); }
+    .chips3 { grid-template-columns: repeat(3, 1fr); }
+    .chips4 button, .chips3 button { padding: 9px 2px; border: 1px solid #cfd6e4; border-radius: 8px; background: #fff; font-size: 0.9em; }
+    .chips4 button.on, .chips3 button.on { background: #1565c0; color: #fff; border-color: #1565c0; font-weight: 700; }
+    .calc-points, .calc-slam { width: 100%; box-sizing: border-box; font-size: 1.1em; padding: 8px 10px; border: 1px solid #cfd6e4; border-radius: 8px; background: #fff; }
+    .calc-res { margin-top: 10px; font-size: 1.05em; }
+    .cards { display: block; font-size: 0.72em; opacity: 0.8; }
+    .calc-res b { font-size: 1.2em; }
+    .calc-res small { display: block; color: #5b6478; font-size: 0.8em; margin-top: 2px; }
+    .calc-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+    .use { padding: 10px 14px; border-radius: 8px; border: none; background: #1565c0; color: #fff; font-weight: 700; font-size: 0.95em; }
   `,
 })
 export class TableEntryPage implements OnInit, OnDestroy {
@@ -165,6 +246,34 @@ export class TableEntryPage implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
 
   readonly seats = SEATS;
+  // Calculateur de donne (une donne à la fois).
+  readonly contracts: Contract[] = ['prise', 'garde', 'garde_sans', 'garde_contre'];
+  readonly contractLabel = CONTRACT_LABEL;
+  readonly sides: [Side, string][] = [['none', 'Aucun'], ['attack', 'Attaque'], ['defense', 'Défense']];
+  readonly handfuls: [Handful, string][] = [['none', 'Aucune'], ['simple', 'Simple'], ['double', 'Double'], ['triple', 'Triple']];
+  readonly slams: [Slam, string][] = [
+    ['none', 'Aucun'],
+    ['announced_made', 'Annoncé et réalisé (+400)'],
+    ['unannounced_made', 'Non annoncé, réalisé (+200)'],
+    ['announced_failed', 'Annoncé, non réalisé (−200)'],
+    ['defense', 'Réalisé par la défense (+200 par défenseur)'],
+  ];
+  // Poignées : mêmes points (20, 30, 40) ; nombre d'atouts à montrer selon
+  // la table — 10, 13, 15 à 4 joueurs ; 13, 15, 18 sur une table de 3 avec
+  // Relais (barème validé par le club le 2026-12-06).
+  handfulCards = computed<Record<Handful, number>>(() =>
+    this.entry()?.seats.some((s) => s.is_relais)
+      ? { none: 0, simple: 13, double: 15, triple: 18 }
+      : { none: 0, simple: 10, double: 13, triple: 15 }
+  );
+  calcIndex = signal<number | null>(null);
+  calc = signal<Omit<DealInput, 'points'>>(this.freshCalc());
+  calcPoints = signal('');
+  calcResult = computed(() => {
+    const raw = this.calcPoints().trim();
+    if (!/^\d+$/.test(raw) || Number(raw) > 91) return null;
+    return computeDeal({ ...this.calc(), points: Number(raw) });
+  });
   entry = signal<TableEntry | null>(null);
   rows = signal<Row[]>([]);
   error = signal<string | null>(null);
@@ -275,6 +384,32 @@ export class TableEntryPage implements OnInit, OnDestroy {
 
   signed(v: number): string {
     return v > 0 ? `+${v}` : String(v);
+  }
+
+  private freshCalc(): Omit<DealInput, 'points'> {
+    return { contract: 'garde', oudlers: 1, petitAuBout: 'none', handfulAttack: 'none', handfulDefense: 'none', slam: 'none' };
+  }
+
+  openCalc(i: number): void {
+    this.calc.set(this.freshCalc());
+    this.calcPoints.set('');
+    this.calcIndex.set(i);
+  }
+
+  setCalc(p: Partial<Omit<DealInput, 'points'>>): void {
+    this.calc.update((c) => ({ ...c, ...p }));
+  }
+
+  setCalcPoints(v: string): void {
+    this.calcPoints.set(v.replace(/\D/g, ''));
+  }
+
+  // Le résultat calculé remplit la donne : fait/chuté selon son signe.
+  useCalc(i: number): void {
+    const res = this.calcResult();
+    if (!res) return;
+    this.patch(i, { made: res.result >= 0, value: String(Math.abs(res.result)) });
+    this.calcIndex.set(null);
   }
 
   setTaker(i: number, s: Seat): void {

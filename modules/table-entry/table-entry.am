@@ -70,6 +70,14 @@ public class ModTableEntry {
         }
         o.AppendEntry("seats", sa)
         o.AppendEntry("status", J.Str(ModTableEntry.Status(db, roundId, table)))
+        // Calculateur de donne (option de l'Administration, activée par défaut).
+        let calc: List<List<string>> = db.Rows("SELECT param_value FROM parameters WHERE scope = 'global' AND tournament_id IS NULL AND param_key = 'calculator_enabled'", Db.NoParams())
+        var calcOn: bool = true
+        if (calc.Count() > 0) {
+            let c0: List<string> = calc.Get(0)
+            calcOn = c0.Get(0) != "0"
+        }
+        o.AppendEntry("calculator_enabled", J.Bool(calcOn))
         let trId: string = ModScoring.FindTrId(db, roundId, table)
         let hands: JsonValue = J.Arr()
         if (String.Length(trId) > 0) {
