@@ -7,14 +7,15 @@
 
 ---
 
-## 🚧 Prochaine version *(en test, non livrée)*
+## ✅ v3.0.44 — Saisie d'une donne dans l'ordre du jeu, QR code Wi-Fi, coordonnées des joueurs, serveur robuste aux téléphones déconnectés *(livré, 2026-12-08)*
 
 ### Saisie d'une donne dans l'ordre du jeu, donnes corrigeables ; marqueur autonome
 
-Retours du 2026-12-06. **Une migration : `016_hand_detail.sql`** (colonne
-`hand_results.detail`). Installation par-dessus la précédente, sans perte
-de données. Migration écrite pour MariaDB : à reprendre lors du passage à
-SQL Server.
+Retours du 2026-12-06 et du 2026-12-08. **Deux migrations :
+`016_hand_detail.sql`** (colonne `hand_results.detail`) **et
+`017_player_contacts.sql`** (coordonnées des joueurs). Installation
+par-dessus la précédente, sans perte de données. Migrations écrites pour
+MariaDB : à reprendre lors du passage à SQL Server.
 
 - **Une donne se saisit comme elle se joue** : A preneur, B contrat et bouts
   (rappel des points à faire), C points — réalisés par le preneur, ou
@@ -36,6 +37,139 @@ SQL Server.
   repliées et corrigeables, hors connexion en HTTPS (service worker).
   Publication à venir (GitHub de Bastien avec son accord, site du club).
   Scripts npm rendus explicites (`ng build frontend`).
+- **Marqueur : groupe de joueurs, étape 1** (demande du 2026-12-08 :
+  organiser une soirée au débotté entre joueurs intéressés, sans PC).
+  Écran « Mon groupe » : liste des joueurs avec leur portable (ajout à la
+  main ou depuis les contacts du téléphone sous Android, doublons refusés),
+  case « disponible » par joueur. Invitation : date, heure, lieu, petit mot
+  → message prêt, envoyé par « Envoyer dans WhatsApp » (lien wa.me,
+  WhatsApp demande le destinataire : le groupe du tarot), SMS groupé aux
+  joueurs avec portable, ou partage ; WhatsApp individuel par joueur
+  (numéro mis au format international). Les réponses se recueillent par un
+  sondage WhatsApp. Répartition des disponibles en tables de 4 et de 3 avec
+  Relais ; 3 ou 4 disponibles : « Nouvelle partie avec les disponibles ».
+  « Nouvelle partie » propose les joueurs du groupe en un appui. Fichier
+  de sauvegarde du groupe (changer de téléphone, passer la main). Tout
+  reste dans le téléphone, aucun serveur ni appel réseau. Logique dans
+  `shared/groupe.ts` (6 tests).
+- **Marqueur : soirée à plusieurs tables, étape 2** (2026-12-08). Depuis
+  les disponibles (5 et plus), « Préparer la soirée » tire les tables au
+  sort (tables de 4, puis de 3 avec Relais en Nord ; 5 disponibles : un
+  joueur en attente), tirage refaisable tant que rien n'est joué. Chaque
+  table : « Jouer ici » (sur le téléphone de l'organisateur) ou « Envoyer
+  à la table » (QR code, lien WhatsApp ou autre application) : le
+  téléphone de la table ouvre une partie prête, joueurs placés. En fin de
+  partie, « Envoyer le résultat à l'organisateur » (WhatsApp, autre
+  application ou QR code) ; ouvert par l'organisateur, le résultat
+  s'ajoute à la soirée (déjà reçu : rien en double ; tirage changé :
+  ignoré ; soirée absente : message). Classement de la soirée, toutes
+  tables confondues, Relais exclu, partageable. Les données voyagent dans
+  l'adresse après « # » (encodage base64url du JSON) : aucun serveur,
+  aucun appel réseau ; un lien de résultat fait environ 200 caractères.
+  Logique dans `shared/soiree.ts` (7 tests). Étape suivante : classement
+  cumulé du groupe.
+
+- **QR code Wi-Fi** (retour du 2026-12-06 : le scan du QR code de la table
+  ne connecte pas le téléphone au réseau) : nom, mot de passe et sécurité
+  du Wi-Fi de la salle dans Administration › Paramètres (`wifi_ssid`,
+  `wifi_password`, `wifi_security`, sans migration). Chaque feuille de
+  marque porte alors « 1 · Wi-Fi » (format standard `WIFI:`, Android et
+  iPhone proposent de se connecter) à côté de « 2 · Saisie » ; affichette
+  A4 à imprimer (`/affichette-wifi`) : se connecter, vérifier, saisir.
+  Une feuille garde ses 8 donnes avec les deux QR codes. L'affichette
+  s'ouvre par un bouton « Imprimer l'affichette Wi-Fi (QR code de
+  connexion) » sous les champs du Wi-Fi (grisé, avec consigne, tant que le
+  nom du réseau est vide) et par « Affichette Wi-Fi » dans la barre des
+  feuilles de marque — le lien en fin de texte passait inaperçu (retour du
+  2026-12-08). Boutons vérifiés (7 contrôles), test Wi-Fi (12) rejoué.
+- **Mention des auteurs** (demande du 2026-12-08, avec le nouveau logo du
+  club) : « Développé par Bastien MOUGET avec la collaboration de Christian
+  CLAUDE pour le club « Le Petit Au Bout Belfortain » », sous le logo du
+  bandeau, dans la Notice et dans le marqueur.
+- **Scan des cartes : doublons** (demande du 2026-12-08). Une carte
+  repassée affichait le même message vert qu'au premier passage : elle est
+  désormais signalée en orange, « déjà pointé(e) », « déjà inscrit(e) à ce
+  tournoi » ou « déjà dans une équipe », sans rien modifier (zéros de tête
+  ignorés). Un numéro porté par deux fiches (« 0123456 » / « 123456 ») est
+  signalé au lieu d'en choisir une au hasard. Carte inconnue d'un joueur
+  déjà en base sans numéro : la création était refusée comme doublon, sans
+  issue ; la fiche propose « Rattacher la carte à cette fiche » (seul le
+  numéro change, saisons d'adhésion conservées), le joueur est pointé et
+  n'apparaît qu'une fois. Un numéro déjà attribué à un autre joueur est
+  signalé dans la fiche et bloque « Créer » (la base le refusait avec un
+  message illisible). Essai du 2026-12-08 : « N° 1080036 inconnu » pour un
+  joueur créé après l'ouverture de la page « Joueurs présents » (liste de
+  la page périmée), puis fiche de création bloquée par le numéro déjà
+  attribué — aucune issue. Désormais un numéro absent de la page est
+  recherché dans la base avant d'être déclaré inconnu (le joueur est alors
+  listé et pointé) ; et une fiche ouverte par un scan dont le numéro est
+  déjà attribué propose « C'est ce joueur : le prendre ». Interface seule,
+  sans migration.
+- **Coordonnées des joueurs** (demande du 2026-12-08). **Migration
+  `017_player_contacts.sql`** : colonnes facultatives `players.email`,
+  `phone_mobile`, `phone_landline`. Option « Coordonnées des joueurs » dans
+  Administration › Paramètres (`player_contacts_enabled`, désactivée par
+  défaut). Activée : e-mail, portable et fixe dans la fiche du joueur ;
+  colonne « Coordonnées » (liens `mailto:` / `tel:`) et bouton « E-mails »
+  qui copie les adresses des joueurs affichés (recherche et filtre
+  « Adhérents de la saison » compris), à coller en « Cci ». Données
+  personnelles : l'API ne les renvoie qu'à un administrateur connecté — la
+  liste des joueurs est lisible sans connexion, et le PC est joignable du
+  Wi-Fi de la salle avec la saisie sur téléphone. Un écran qui n'envoie
+  pas ces champs (option désactivée, carte rattachée) ne les efface pas ;
+  une chaîne vide les efface. E-mail sans « @ », ou champ trop long :
+  refusé. Migration écrite pour MariaDB : à reprendre lors du passage à
+  SQL Server.
+- **Saisons d'adhésion créées au fil du temps** (demande du 2026-12-08).
+  La fiche du joueur proposait d'office cinq saisons (en cours −2 à +1),
+  dont des saisons antérieures sans objet pour le club. Désormais une
+  liste de saisons ouvertes (paramètre `seasons`, sans migration) :
+  rubrique « Saisons d'adhésion » des Paramètres avec le nombre
+  d'adhérents de chacune, bouton « Créer la saison 2027-2028 » (saison
+  suivante), croix pour retirer une saison sans adhérent. La saison en
+  cours est toujours présente ; une saison qui porte des adhésions reste
+  affichée et ne se retire pas (rien n'est jamais effacé). Fiche du
+  joueur, filtre de la liste et Paramètres proposent les mêmes saisons.
+- **Un club par installation : « Notre club »** (2026-12-08 : les mêmes
+  Challenges s'affichaient quel que soit le club réglé, ce qui laissait
+  croire à une bascule entre clubs). Choix retenu : une installation sert
+  un seul club, un autre club installe PABB90 sur son propre PC. Le
+  réglage « Club utilisateur » devient « Notre club », avec cette
+  explication ; l'onglet « Clubs » devient « Clubs des joueurs » (club
+  d'origine des joueurs, extérieurs compris). Le premier choix s'enregistre
+  directement ; un changement se confirme (« ce réglage ne trie ni ne
+  masque rien ») puis propose, séparément, de rattacher au nouveau club les
+  Challenges et tournois de l'ancien (logo des classements imprimés) et ses
+  joueurs — pour corriger un premier réglage. Route
+  `POST /api/clubs/:id/reassign` (admin, `{to, tournaments, players}`), sans
+  migration.
+- **Serveur bloqué par une connexion muette** (constaté le 2026-12-08 :
+  « écran blanc » sur le PC après la perte du Wi-Fi d'un téléphone). Le
+  serveur sert une connexion à la fois (`app.Serve`, la connexion à la base
+  n'étant pas partagée entre fils) et sans délai : un téléphone qui perd le
+  réseau en pleine requête, ou une connexion ouverte d'avance par un
+  navigateur et restée muette, le bloquait pour tout le monde, PC compris,
+  jusqu'à la fermeture de cette connexion. Désormais `app.ServeWith` avec
+  un délai de lecture et d'écriture de 5 s par connexion
+  (`CONN_TIMEOUT_SEC`, réglable). La bibliothèque passe la valeur telle
+  quelle à `SO_RCVTIMEO` / `SO_SNDTIMEO`, en secondes sous Linux mais en
+  millisecondes sous Windows : conversion selon `OS=Windows_NT` (le
+  message de démarrage de la bibliothèque affiche donc « timeout=5000s »
+  sous Windows, c'est bien 5 s). Une connexion par requête, comme avant.
+- **Deux téléphones sur la même table** (question du 2026-12-08). Chaque
+  téléphone renvoyait la liste complète de ses donnes et le dernier envoi
+  l'emportait : deux téléphones saisissant en même temps s'écrasaient
+  sans avertissement, et un téléphone rouvert pouvait renvoyer sa copie
+  locale périmée. Désormais chaque table a une version (nombre et
+  empreinte CRC32 des donnes, sans colonne ni migration) : le téléphone
+  cite la version dont il part, un envoi périmé est refusé (409) et le
+  téléphone relit la table, garde la donne en cours et affiche « Cette
+  table a été modifiée sur un autre téléphone ». Un téléphone au repos
+  reprend toutes les 10 s ce qui a été saisi ailleurs ; jamais pendant
+  une saisie. Une copie locale n'est reprise que si le PC n'a pas changé
+  depuis. Une page ouverte avant la mise à jour (envoi sans version) reste
+  acceptée. Notice : 8 appareils au plus avec le point d'accès mobile de
+  Windows ; routeur de voyage au-delà.
 
 #### Vérifié
 
@@ -47,7 +181,65 @@ E, repli, « Modifier » et correction transmise, détail retrouvé depuis un
 autre téléphone, coupure réseau, validation, confirmation, donne corrigée
 au PC, résultat seul, table de 3. Marqueur (25 contrôles) : partie
 complète, deux modes de points, correction, rechargement, classement,
-aucun appel réseau, table de 3.
+aucun appel réseau, table de 3. QR Wi-Fi (12 contrôles) : deux QR codes par
+feuille, contenu du QR Wi-Fi (caractères réservés échappés), impression à
+6 et 8 donnes, un seul QR sans Wi-Fi réglé, Administration, affichette sur
+une page A4. Mention des auteurs relue dans le bandeau (sans débordement),
+la Notice et le marqueur. Scan des cartes (22 contrôles, dont joueur créé
+pendant que la page est ouverte et « le prendre ») : premier passage,
+second passage et zéro de tête signalés « déjà pointé(e) », carte
+rattachée à une fiche sans numéro (numéro et nom vérifiés en base, une
+seule fiche, joueur pointé une fois), numéro déjà attribué refusé ; test
+v3.0.42 (lecteur, saisons, clôture) rejoué sans écart. Migration 017 par
+le chemin de l'installeur Windows (base vierge, rejeu, base 016 peuplée :
+joueurs, accents et adhésions conservés, seule la 017 appliquée) ;
+`tests/migrations.sh` complété. Coordonnées (20 contrôles) : aucune
+coordonnée sans connexion ni pour un compte « viewer », lecture par
+l'administrateur, conservation sans les champs, effacement par chaîne
+vide, refus d'un e-mail sans « @ » et d'un numéro trop long, option
+désactivée (ni champ ni colonne), fiche créée à l'écran, liens, copie des
+e-mails, barre sur une ligne, fiche modifiée option désactivée sans perte.
+Saisons (18 contrôles) : saison en cours sans croix, création de la
+suivante et réglage enregistré, mêmes saisons dans la fiche et les
+Paramètres, saison ancienne non ouverte absente, adhésion à la saison
+créée, croix retirée puis rendue selon les adhérents, ancienne adhésion
+d'un joueur toujours visible et décochable, retrait d'une saison vide.
+Tests v3.0.42, PCN, scan et coordonnées rejoués sans écart. Deux
+téléphones (17 contrôles) : version d'une table vide, envoi périmé refusé
+sans rien écraser, envoi sans version accepté, téléphone au repos mis à
+jour, téléphone en cours de saisie jamais rechargé, saisies simultanées
+(la donne de A conservée, B averti et à jour), relais par un second
+téléphone, premier téléphone rouvert sans écraser le PC. Téléphone en
+tournoi (22 contrôles) rejoué sans écart. Charge : 40 téléphones simulés
+en boucle continue pendant 20 s, 139 requêtes/s, aucune erreur, réponse
+médiane 286 ms (max 530 ms), 40 tables complètes. Groupe du marqueur
+(26 contrôles) : ajout, numéro douteux signalé, doublon refusé,
+modification, liens WhatsApp individuels et groupé, SMS groupé, message
+d'invitation, répartition 3/4/7 disponibles, partie préparée (table de 4,
+table de 3 avec Relais), choix rapide des joueurs, persistance, fichier de
+sauvegarde enregistré puis rechargé sur un téléphone vidé, 390 px sans
+défilement horizontal, aucun appel réseau. Marqueur (25 contrôles) rejoué
+sans écart. Soirée à deux téléphones (27 contrôles) : tirage (7 joueurs :
+une table de 4, une de 3 avec Relais, chacun placé une fois), table jouée
+chez l'organisateur, lien et QR code de table identiques, partie ouverte
+sur le second téléphone avec les bons joueurs, adresse nettoyée, lien
+rouvert sans doublon, résultat renvoyé et reçu, points identiques à ceux
+des deux tables, classement trié sans Relais, résultat rouvert sans
+doublon, résultat ouvert sur un autre téléphone et lien abîmé signalés,
+390 px sans défilement horizontal, aucun appel réseau. Connexion muette
+(avant / après) : l'ancien serveur ne répond plus du tout (aucune réponse
+en 8 s, blocage jusqu'à la fermeture de la connexion), le nouveau reprend
+en 4,8 s ; requête coupée en route : reprise en 4,8 s ; client lent
+(requête envoyée en 3 s) servi normalement ; tous les tests (téléphone,
+deux téléphones, soirée, groupe, v3.0.42, PCN, scan, coordonnées, saisons)
+rejoués sur le nouveau serveur sans écart ; charge 40 téléphones : 176
+requêtes/s, aucune erreur, médiane 222 ms. « Notre club » (23 contrôles) :
+route refusée sans connexion et pour un même club, rien de déplacé sans
+choix, joueurs seuls sans toucher au Challenge, libellés et explication
+sans chevauchement, changement annulé (réglage et menu inchangés),
+Challenge rattaché et joueur laissé, bandeau à jour, aller-retour, joueurs
+seuls rattachés, premier choix sans confirmation. Tous les tests de bout en
+bout rejoués avant la livraison.
 
 ---
 

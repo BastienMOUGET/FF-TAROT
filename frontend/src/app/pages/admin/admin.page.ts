@@ -16,11 +16,13 @@ import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { FormsModule } from '@angular/forms';
 
 import { HttpResponse } from '@angular/common/http';
+import { forkJoin } from 'rxjs';
 
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { AppSettings } from '../../core/app-settings.service';
 import { QrCode } from '../../shared/qr-code';
+import { RouterLink } from '@angular/router';
 import {
   Club,
   PenaltyType,
@@ -52,6 +54,7 @@ import { UserDialog } from './dialogs/user-dialog';
     MatCheckboxModule,
     MatSlideToggleModule,
     QrCode,
+    RouterLink,
   ],
   template: `
     <div class="header">
@@ -150,6 +153,12 @@ import { UserDialog } from './dialogs/user-dialog';
             </mat-select>
           </mat-form-field>
           <span class="spacer"></span>
+          @if (appSettings.contactsEnabled() && isAdmin()) {
+            <button mat-stroked-button [disabled]="playerEmails().length === 0" (click)="copyEmails()"
+                    matTooltip="Copier les adresses e-mail des joueurs affichés, à coller dans le champ « Cci » d'un message">
+              <mat-icon>content_copy</mat-icon> E-mails ({{ playerEmails().length }})
+            </button>
+          }
           <button mat-stroked-button [disabled]="!isAdmin()" (click)="importPlayers()">
             <mat-icon>upload</mat-icon> Importer une liste
           </button>
@@ -165,6 +174,23 @@ import { UserDialog } from './dialogs/user-dialog';
           <ng-container matColumnDef="name">
             <th mat-header-cell *matHeaderCellDef>Nom</th>
             <td mat-cell *matCellDef="let p">{{ p.name }} {{ p.firstname }}</td>
+          </ng-container>
+          <ng-container matColumnDef="contact">
+            <th mat-header-cell *matHeaderCellDef>Coordonnées</th>
+            <td mat-cell *matCellDef="let p" class="contact">
+              @if (p.email) {
+                <a [href]="'mailto:' + p.email"><mat-icon>mail</mat-icon>{{ p.email }}</a>
+              }
+              @if (p.phone_mobile) {
+                <a [href]="'tel:' + p.phone_mobile"><mat-icon>smartphone</mat-icon>{{ p.phone_mobile }}</a>
+              }
+              @if (p.phone_landline) {
+                <a [href]="'tel:' + p.phone_landline"><mat-icon>call</mat-icon>{{ p.phone_landline }}</a>
+              }
+              @if (!p.email && !p.phone_mobile && !p.phone_landline) {
+                —
+              }
+            </td>
           </ng-container>
           <ng-container matColumnDef="club">
             <th mat-header-cell *matHeaderCellDef>Club</th>
@@ -199,14 +225,21 @@ import { UserDialog } from './dialogs/user-dialog';
               </button>
             </td>
           </ng-container>
-          <tr mat-header-row *matHeaderRowDef="playerCols"></tr>
-          <tr mat-row *matRowDef="let row; columns: playerCols"></tr>
+          <tr mat-header-row *matHeaderRowDef="playerCols()"></tr>
+          <tr mat-row *matRowDef="let row; columns: playerCols()"></tr>
         </table>
       </mat-tab>
 
       <!-- ====== CLUBS ====== -->
-      <mat-tab label="Clubs">
+      <mat-tab label="Clubs des joueurs">
         <div class="tab-toolbar">
+          <!-- Un club par installation : cette liste sert au club d'origine
+               des joueurs (extérieurs compris), pas à gérer plusieurs clubs. -->
+          <p class="hint clubs-hint">
+            Clubs d'origine des joueurs, y compris des joueurs extérieurs venus jouer
+            un tournoi. Le club qui utilise le logiciel se choisit dans Paramètres
+            (« Notre club ») : une installation sert un seul club.
+          </p>
           <span class="spacer"></span>
           <button mat-flat-button color="primary" [disabled]="!isAdmin()" (click)="newClub()">
             <mat-icon>add</mat-icon> Ajouter un club
@@ -325,16 +358,22 @@ import { UserDialog } from './dialogs/user-dialog';
             <mat-card-subtitle>Valables pour tous les challenges</mat-card-subtitle>
           </mat-card-header>
           <mat-card-content>
-            <mat-form-field appearance="outline" class="setting">
-              <mat-label>Club utilisateur</mat-label>
-              <mat-select [value]="settingClubId()" [disabled]="!isAdmin()" (selectionChange)="saveSetting('default_club_id', $event.value)">
+            <mat-form-field appearance="outline" class="setting" subscriptSizing="dynamic">
+              <mat-label>Notre club</mat-label>
+              <mat-select [value]="settingClubId()" [disabled]="!isAdmin()" (selectionChange)="changeOurClub($event.value)">
                 <mat-option [value]="null">— aucun —</mat-option>
                 @for (c of clubs(); track c.id) {
                   <mat-option [value]="c.id">{{ c.name }} ({{ c.code }})</mat-option>
                 }
               </mat-select>
-              <mat-hint>Le club qui utilise le logiciel : affiché en tête du bandeau latéral, attribué à chaque nouveau Challenge ou tournoi.</mat-hint>
             </mat-form-field>
+            <!-- Hors du champ : sur trois lignes, un mat-hint débordait sur le
+                 champ suivant. -->
+            <p class="hint club-hint">
+              Le club qui utilise ce logiciel : nom et logo en tête du bandeau,
+              attribué à chaque nouveau Challenge ou tournoi. Une installation sert
+              un seul club ; un autre club installe PABB90 sur son propre PC.
+            </p>
             <mat-form-field appearance="outline" class="setting">
               <mat-label>Nombre de manches par défaut</mat-label>
               <input matInput type="number" min="1" max="12" [disabled]="!isAdmin()" [value]="settingRounds()" (change)="saveSetting('rounds_default', $any($event.target).value)" />
@@ -351,6 +390,37 @@ import { UserDialog } from './dialogs/user-dialog';
               </mat-select>
               <mat-hint>Les adhésions des joueurs sont enregistrées par saison. Saison en cours : {{ appSettings.seasonLabel(appSettings.currentSeason()) }}.</mat-hint>
             </mat-form-field>
+            <!-- Saisons proposées dans la fiche du joueur et le filtre de la
+                 liste : créées au fil du temps, retirées si vides. -->
+            <div class="seasons-admin">
+              <div class="seasons-title">Saisons d'adhésion</div>
+              <div class="season-chips">
+                @for (y of seasonChoices(); track y) {
+                  @let n = seasonUsage().get(y) ?? 0;
+                  @let cur = y === appSettings.currentSeason();
+                  <span class="season-chip" [class.cur]="cur">
+                    {{ appSettings.seasonLabel(y) }}{{ cur ? ' (en cours)' : '' }}
+                    <span class="season-n">{{ n }} adhérent{{ n > 1 ? 's' : '' }}</span>
+                    @if (!cur && n === 0) {
+                      <button mat-icon-button class="season-del" [disabled]="!isAdmin()"
+                              (click)="removeSeason(y)" [matTooltip]="'Retirer la saison ' + appSettings.seasonLabel(y)">
+                        <mat-icon>close</mat-icon>
+                      </button>
+                    }
+                  </span>
+                }
+              </div>
+              <button mat-stroked-button class="season-add" [disabled]="!isAdmin()" (click)="createSeason()">
+                <mat-icon>add</mat-icon> Créer la saison {{ appSettings.seasonLabel(nextSeason()) }}
+              </button>
+              <p class="hint">
+                Ces saisons sont proposées dans la fiche du joueur et dans le
+                filtre de la liste. Créez la saison suivante avant la reprise pour
+                enregistrer les adhésions à l'avance. Une saison ne se retire que
+                si elle n'a aucun adhérent ; la saison en cours est toujours
+                présente.
+              </p>
+            </div>
             <div class="setting-toggle">
               <mat-slide-toggle
                 [checked]="settingPcn()"
@@ -373,6 +443,22 @@ import { UserDialog } from './dialogs/user-dialog';
                 Ajoute un champ « Scanner une carte » sur les pages « Joueurs
                 présents » et « Équipes » : le joueur dont le numéro de licence
                 est lu est coché (un joueur inconnu se crée avec ce numéro).
+              </p>
+            </div>
+            <!-- Coordonnées des joueurs (migration 017). -->
+            <div class="setting-toggle">
+              <mat-slide-toggle
+                [checked]="appSettings.contactsEnabled()"
+                [disabled]="!isAdmin()"
+                (change)="saveSetting('player_contacts_enabled', $event.checked ? '1' : '0')"
+              >Coordonnées des joueurs (e-mail, téléphones)</mat-slide-toggle>
+              <p class="hint">
+                Ajoute à la fiche du joueur un e-mail, un téléphone portable et
+                un téléphone fixe, tous facultatifs, et une colonne
+                « Coordonnées » à la liste des joueurs, avec la copie des
+                e-mails pour écrire aux adhérents. Ces données personnelles ne
+                sont visibles que des administrateurs. Désactivée : elles sont
+                masquées, rien n'est effacé.
               </p>
             </div>
             <!-- Saisie des tables sur téléphone (migration 015). -->
@@ -411,6 +497,45 @@ import { UserDialog } from './dialogs/user-dialog';
                     Désactivée : la table saisit le seul résultat noté sur la
                     feuille de marque.
                   </p>
+                </div>
+                <!-- Wi-Fi de la salle : QR code sur les feuilles de marque et
+                     sur l'affichette, pour connecter les téléphones. -->
+                <div class="wifi-row">
+                  <mat-form-field appearance="outline" class="wifi-field">
+                    <mat-label>Nom du Wi-Fi de la salle</mat-label>
+                    <input matInput [disabled]="!isAdmin()" [value]="appSettings.values().wifi_ssid || ''"
+                           (change)="saveSetting('wifi_ssid', $any($event.target).value.trim())" />
+                  </mat-form-field>
+                  <mat-form-field appearance="outline" class="wifi-field">
+                    <mat-label>Mot de passe du Wi-Fi</mat-label>
+                    <input matInput [disabled]="!isAdmin()" [value]="appSettings.values().wifi_password || ''"
+                           (change)="saveSetting('wifi_password', $any($event.target).value)" />
+                  </mat-form-field>
+                  <mat-form-field appearance="outline" class="wifi-sec">
+                    <mat-label>Sécurité</mat-label>
+                    <mat-select [value]="appSettings.values().wifi_security || 'WPA'" [disabled]="!isAdmin()"
+                                (selectionChange)="saveSetting('wifi_security', $event.value)">
+                      <mat-option value="WPA">WPA / WPA2 / WPA3</mat-option>
+                      <mat-option value="WEP">WEP</mat-option>
+                      <mat-option value="nopass">Sans mot de passe</mat-option>
+                    </mat-select>
+                  </mat-form-field>
+                </div>
+                <p class="hint wifi-hint">
+                  Imprimé en QR code sur chaque feuille de marque (« 1 · Wi-Fi ») et sur
+                  l'affichette : le téléphone propose de se connecter, sans rien taper.
+                  Point d'accès mobile du PC : nom et mot de passe dans Paramètres
+                  Windows › Réseau › Point d'accès sans fil mobile.
+                </p>
+                <!-- Bouton bien visible (le lien en fin de texte passait
+                     inaperçu, retour du 2026-12-08). -->
+                <div class="wifi-print">
+                  <a mat-stroked-button color="primary" routerLink="/affichette-wifi" [disabled]="!appSettings.wifiQr()">
+                    <mat-icon>print</mat-icon> Imprimer l'affichette Wi-Fi (QR code de connexion)
+                  </a>
+                  @if (!appSettings.wifiQr()) {
+                    <span class="hint">Renseignez d'abord le nom du Wi-Fi.</span>
+                  }
                 </div>
                 <div class="phone-test">
                   <app-qr-code [value]="appSettings.phoneBaseUrl() + '/aide'" [size]="96" />
@@ -498,13 +623,34 @@ import { UserDialog } from './dialogs/user-dialog';
     .num { text-align: right; }
     .actions-col { width: 120px; text-align: right; }
     .member-yes { color: #2e7d32; vertical-align: middle; }
+    .contact a { display: flex; align-items: center; gap: 4px; color: #1565c0; text-decoration: none; font-size: 0.92em; line-height: 1.6; }
+    .contact mat-icon { font-size: 16px; width: 16px; height: 16px; color: #5b6478; }
     .settings-card { margin-top: 16px; max-width: 640px; }
     .settings-card mat-card-content { display: flex; flex-direction: column; gap: 20px; padding-top: 16px; }
     .setting { width: 100%; }
     .setting + .setting { margin-top: 14px; }
     .setting-toggle { margin: 8px 0 4px; }
+    .seasons-admin { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+    .seasons-title { font-size: 0.9em; color: #616161; }
+    .season-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .season-chip {
+      display: inline-flex; align-items: center; gap: 8px; min-height: 36px;
+      padding: 0 6px 0 14px; border-radius: 18px; background: #eef2f8; color: #1f2a44; font-weight: 500;
+    }
+    .season-chip.cur { background: #dbe8fb; color: #0d3c7a; }
+    .season-chip:not(:has(.season-del)) { padding-right: 14px; }
+    .season-n { font-weight: 400; font-size: 0.85em; color: #5b6478; }
+    .season-del { width: 28px; height: 28px; padding: 2px; --mdc-icon-button-state-layer-size: 28px; }
+    .season-del mat-icon { font-size: 18px; width: 18px; height: 18px; }
     .setting-toggle .hint { margin: 6px 0 0 52px; }
     .phone-setup { margin: 4px 0 8px 52px; }
+    .wifi-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+    .wifi-field { flex: 1; min-width: 200px; }
+    .wifi-sec { width: 200px; }
+    .wifi-hint { margin: 0 0 8px; }
+    .clubs-hint { max-width: 720px; }
+    .club-hint { margin: 6px 16px 14px; font-size: 0.78em; color: rgba(0, 0, 0, 0.6); }
+    .wifi-print { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 6px; }
     .phone-test { display: flex; align-items: center; gap: 14px; margin-top: 14px; color: #5b6478; font-size: 0.9em; }
     .m0 { margin: 0 0 8px; }
     .repair-btn { margin: 4px 0 4px; }
@@ -574,10 +720,37 @@ export class AdminPage implements OnInit {
   // Saison choisie dans l'onglet Joueurs (null = saison en cours).
   playerSeason = signal<number | null>(null);
   shownSeason = computed(() => this.playerSeason() ?? this.appSettings.currentSeason());
-  seasonChoices = computed(() => {
-    const cur = this.appSettings.currentSeason();
-    return [cur + 1, cur, cur - 1, cur - 2, cur - 3, cur - 4];
-  });
+  // Adhérents par saison, sur tous les joueurs (pas seulement la liste
+  // filtrée) : une saison qui en compte ne peut pas être supprimée.
+  seasonUsage = signal<Map<number, number>>(new Map());
+  seasonChoices = computed(() => this.appSettings.seasonsWith(this.seasonUsage().keys()));
+  nextSeason = computed(() => Math.max(...this.seasonChoices()) + 1);
+
+  private loadSeasonUsage(): void {
+    this.api.players().subscribe((list) => {
+      const m = new Map<number, number>();
+      for (const p of list) {
+        for (const y of (p.member_seasons ?? '').split(',').filter((x) => x)) {
+          m.set(Number(y), (m.get(Number(y)) ?? 0) + 1);
+        }
+      }
+      this.seasonUsage.set(m);
+    });
+  }
+
+  // Ouvre la saison suivante (à faire avant la reprise, pour enregistrer
+  // les adhésions à l'avance).
+  createSeason(): void {
+    const y = this.nextSeason();
+    this.saveSetting('seasons', [...this.appSettings.openSeasons(), y].sort((a, b) => a - b).join(','));
+  }
+
+  // Retire une saison de la liste : seulement si elle ne porte aucune
+  // adhésion et n'est pas la saison en cours (rien n'est jamais effacé).
+  removeSeason(y: number): void {
+    if (y === this.appSettings.currentSeason() || (this.seasonUsage().get(y) ?? 0) > 0) return;
+    this.saveSetting('seasons', this.appSettings.openSeasons().filter((x) => x !== y).sort((a, b) => a - b).join(','));
+  }
 
   isMemberOf(p: Player, season: number): boolean {
     return (p.member_seasons ?? '').split(',').includes(String(season));
@@ -585,7 +758,30 @@ export class AdminPage implements OnInit {
 
   playerSearch = '';
   playerMemberOnly = false;
-  playerCols = ['licence', 'name', 'club', 'cat', 'member', 'actions'];
+  // Colonne « Coordonnées » avec l'option (migration 017), pour l'admin.
+  playerCols = computed(() =>
+    this.appSettings.contactsEnabled() && this.isAdmin()
+      ? ['licence', 'name', 'contact', 'club', 'cat', 'member', 'actions']
+      : ['licence', 'name', 'club', 'cat', 'member', 'actions']
+  );
+
+  // E-mails des joueurs affichés (filtre et recherche compris), séparés
+  // par « ; » : à coller dans le champ « Cci » d'un message.
+  playerEmails = computed(() => [
+    ...new Set(this.players().map((p) => (p.email || '').trim()).filter((e) => e.includes('@'))),
+  ]);
+
+  copyEmails(): void {
+    const list = this.playerEmails();
+    const text = list.join('; ');
+    const done = () =>
+      this.snack.open(`${list.length} adresse(s) copiée(s) : collez-les dans le champ « Cci » d'un message`, 'Fermer', { duration: 5000 });
+    // Presse-papiers indisponible (page en http hors du PC) : la liste est
+    // affichée, sélectionnée, prête pour Ctrl+C.
+    const show = () => window.prompt('Adresses e-mail (Ctrl+C pour copier) :', text);
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, show);
+    else show();
+  }
 
   ngOnInit(): void {
     this.reloadAll();
@@ -599,7 +795,7 @@ export class AdminPage implements OnInit {
       this.settingRounds.set(n >= 1 ? n : 4);
       this.settingPcn.set(st.pcn_enabled === '1');
     });
-    this.reloadPlayers();
+    this.playersChanged();
     this.api.clubs().subscribe((d) => this.clubs.set(d));
     this.api.penaltyTypes().subscribe((d) => this.penaltyTypes.set(d));
     // /api/users est refusé à un non-admin : on ne le demande pas, sinon
@@ -610,6 +806,13 @@ export class AdminPage implements OnInit {
         next: (d) => this.duplicates.set(d),
         error: () => this.duplicates.set([]),
       });
+  }
+
+  // Fiche créée, modifiée, importée ou supprimée : liste et décompte des
+  // adhérents par saison.
+  playersChanged(): void {
+    this.reloadPlayers();
+    this.loadSeasonUsage();
   }
 
   reloadPlayers() {
@@ -623,6 +826,75 @@ export class AdminPage implements OnInit {
   }
 
   /* ----- Paramètres ----- */
+  // « Notre club » : un club par installation. Le premier choix s'enregistre
+  // directement ; un changement se confirme (rien n'est filtré ni masqué) et
+  // propose de rattacher au nouveau club les Challenges et tournois de
+  // l'ancien, puis ses joueurs — pour corriger un premier réglage.
+  changeOurClub(to: number | null): void {
+    const from = this.settingClubId();
+    if (!from || from === to) {
+      this.saveSetting('default_club_id', to);
+      return;
+    }
+    const name = (id: number | null) => {
+      const c = this.clubs().find((x) => x.id === id);
+      return c ? c.name : 'aucun';
+    };
+    const revert = () => {
+      // Le menu a déjà affiché le nouveau choix : on le remet.
+      this.settingClubId.set(null);
+      setTimeout(() => this.settingClubId.set(from));
+    };
+    forkJoin([this.api.tournaments(), this.api.players({ club_id: from })]).subscribe(([ts, ps]) => {
+      const nt = ts.filter((t) => t.club_id === from).length;
+      const np = ps.length;
+      this.confirm({
+        title: 'Changer « Notre club »',
+        message:
+          `Notre club passe de « ${name(from)} » à « ${name(to)} ».\n\n` +
+          `Une installation sert un seul club : ce réglage ne trie ni ne masque rien, ` +
+          `tous les Challenges et tournois restent affichés. Il donne le nom et le logo ` +
+          `du bandeau et le club des nouveaux Challenges.` +
+          (to && nt > 0 ? `\n\nÉtape suivante : rattacher, si vous le souhaitez, les ${nt} Challenge(s) et tournoi(s) de « ${name(from)} ».` : ''),
+        confirmLabel: 'Changer',
+      }).subscribe((ok) => {
+        if (!ok) return revert();
+        this.saveSetting('default_club_id', to);
+        if (!to || (nt === 0 && np === 0)) return;
+        const askPlayers = () => {
+          if (np === 0) return;
+          this.confirm({
+            title: 'Joueurs de l\'ancien club',
+            message: `${np} joueur(s) ont « ${name(from)} » comme club. Les rattacher à « ${name(to)} » ?\n\n` +
+              `Oui si « ${name(from)} » était une erreur de réglage ; non si c'est un vrai club d'où viennent ces joueurs.`,
+            confirmLabel: 'Rattacher les joueurs',
+            cancelLabel: 'Les laisser',
+          }).subscribe((okP) => {
+            if (!okP) return;
+            this.api.reassignClub(from, to, { tournaments: false, players: true }).subscribe((r) => {
+              this.snack.open(`${r.players} joueur(s) rattaché(s) à « ${name(to)} »`, 'Fermer', { duration: 4000 });
+              this.playersChanged();
+            });
+          });
+        };
+        if (nt === 0) return askPlayers();
+        this.confirm({
+          title: 'Challenges et tournois de l\'ancien club',
+          message: `${nt} Challenge(s) et tournoi(s) sont rattachés à « ${name(from)} ». Les rattacher à « ${name(to)} » ?\n\n` +
+            `Leur classement imprimé portera alors le logo de « ${name(to)} ».`,
+          confirmLabel: 'Rattacher',
+          cancelLabel: 'Les laisser',
+        }).subscribe((okT) => {
+          if (!okT) return askPlayers();
+          this.api.reassignClub(from, to, { tournaments: true, players: false }).subscribe((r) => {
+            this.snack.open(`${r.tournaments} Challenge(s) et tournoi(s) rattaché(s) à « ${name(to)} »`, 'Fermer', { duration: 4000 });
+            askPlayers();
+          });
+        });
+      });
+    });
+  }
+
   saveSetting(
     key:
       | 'default_club_id'
@@ -632,7 +904,12 @@ export class AdminPage implements OnInit {
       | 'barcode_enabled'
       | 'phone_entry_enabled'
       | 'phone_base_url'
-      | 'calculator_enabled',
+      | 'calculator_enabled'
+      | 'wifi_ssid'
+      | 'wifi_password'
+      | 'wifi_security'
+      | 'player_contacts_enabled'
+      | 'seasons',
     value: unknown
   ): void {
     const v = value === null || value === undefined || value === '' ? '' : String(value);
@@ -650,16 +927,16 @@ export class AdminPage implements OnInit {
 
   /* ----- Players ----- */
   newPlayer() {
-    this.openDialog(PlayerDialog, {}, () => this.reloadPlayers());
+    this.openDialog(PlayerDialog, {}, () => this.playersChanged());
   }
   importPlayers() {
     const ref = this.dialog.open(PlayersImportDialog, { width: '600px' });
     ref.afterClosed().subscribe((imported) => {
-      if (imported) this.reloadPlayers();
+      if (imported) this.playersChanged();
     });
   }
   editPlayer(player: Player) {
-    this.openDialog(PlayerDialog, { player }, () => this.reloadPlayers());
+    this.openDialog(PlayerDialog, { player }, () => this.playersChanged());
   }
   // Un joueur inscrit à un tournoi est protégé par des clés étrangères côté
   // base. Plutôt que d'afficher un « suppression impossible » sans suite, on
@@ -727,7 +1004,7 @@ export class AdminPage implements OnInit {
 
   private onPlayerDeleted() {
     this.snack.open('Supprimé', 'Fermer', { duration: 1500 });
-    this.reloadPlayers();
+    this.playersChanged();
   }
 
   /* ----- Clubs ----- */

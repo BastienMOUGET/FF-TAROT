@@ -106,7 +106,7 @@ function decompose(n: number): [number, number] | null {
           </mat-card-header>
           <mat-card-content>
             @if (settings.barcodeEnabled()) {
-              <app-scan-card [players]="players()" (found)="onScanFound($event)" (unknown)="newPlayer($event)" />
+              <app-scan-card [players]="players()" [already]="scanAlready" (refreshed)="players.set($event)" (found)="onScanFound($event)" (unknown)="newPlayer($event)" />
             }
             <div class="compose-row">
               <mat-form-field appearance="outline" class="filter">
@@ -281,16 +281,17 @@ export class SquadsPage implements OnInit {
 
   // Carte scannée : le joueur est coché pour l'équipe en cours de
   // composition (ou choisi comme remplaçant une fois le tirage fait).
+  scanAlready = (p: Player): string | null => {
+    if (this.inSquad().has(p.id)) return 'est déjà dans une équipe';
+    if (!this.locked() && this.selection().has(p.id)) return 'est déjà sélectionné(e) pour cette équipe';
+    return null;
+  };
+
   onScanFound(p: Player): void {
-    if (this.inSquad().has(p.id)) {
-      this.snack.open(`${p.name} ${p.firstname} est déjà dans une équipe`, 'Fermer', { duration: 2500 });
-      return;
-    }
     if (this.locked()) {
       this.subTo.set(p.id);
       return;
     }
-    if (this.selection().has(p.id)) return;
     if (this.selection().size >= this.size()) {
       this.snack.open(`L'équipe a déjà ses ${this.size()} joueurs : créez-la d'abord`, 'Fermer', { duration: 2500 });
       return;
@@ -302,7 +303,13 @@ export class SquadsPage implements OnInit {
   newPlayer(licence?: string): void {
     this.dialog.open(PlayerDialog, { data: licence ? { licence } : {} }).afterClosed().subscribe((p: Player | undefined) => {
       if (!p) return;
-      this.players.update((l) => [...l, p]);
+      // Carte rattachée à une fiche existante : remplacée, pas ajoutée.
+      const linked = this.players().some((x) => x.id === p.id);
+      this.players.update((l) => (linked ? l.map((x) => (x.id === p.id ? p : x)) : [...l, p]));
+      if (this.inSquad().has(p.id)) {
+        this.snack.open(`${p.name} ${p.firstname} est déjà dans une équipe`, 'Fermer', { duration: 3000 });
+        return;
+      }
       if (this.locked()) this.subTo.set(p.id);
       else if (this.selection().size < this.size()) this.toggle(p.id);
     });

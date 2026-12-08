@@ -34,15 +34,20 @@ import { environment } from '../../../environments/environment';
         <h2>Une fois pour toutes</h2>
         <ol>
           <li>
-            <strong>Créer le club</strong> — Administration, onglet Clubs,
-            « Ajouter un club ». Le logo se charge depuis la fiche du club, il
-            apparaît en bas du bandeau et sur les classements imprimés.
+            <strong>Créer le club</strong> — Administration, onglet « Clubs des
+            joueurs », « Ajouter un club ». Le logo se charge depuis la fiche du
+            club, il apparaît en bas du bandeau et sur les classements imprimés.
+            Cet onglet sert aussi au club d'origine des joueurs extérieurs.
           </li>
           <li>
-            <strong>Choisir le club utilisateur</strong> — Administration,
-            onglet Paramètres. Le logiciel sert un seul club : son nom
-            s'affiche en haut du bandeau et il est attribué d'office à chaque
-            Challenge ou tournoi. C'est aussi là que se règlent le nombre de
+            <strong>Choisir « Notre club »</strong> — Administration, onglet
+            Paramètres. Une installation sert un seul club (un autre club
+            installe PABB90 sur son propre PC) : son nom et son logo
+            s'affichent dans le bandeau et il est attribué d'office à chaque
+            Challenge ou tournoi. Ce réglage ne trie ni ne masque rien : le
+            changer se confirme et propose de rattacher au nouveau club les
+            Challenges, tournois et joueurs de l'ancien, pour corriger un
+            premier réglage. C'est aussi là que se règlent le nombre de
             manches par défaut et l'option <strong>Calcul des PCN</strong>,
             réservée aux clubs affiliés à la FFT (désactivée par défaut :
             indice PCN, colonnes PCN et PP, grille PP et export masqués).
@@ -277,10 +282,37 @@ import { environment } from '../../../environments/environment';
           Point d'accès sans fil mobile). Dans Paramètres, un QR code de test
           vérifie qu'un téléphone joint bien le PC. Si la connexion se perd,
           le téléphone garde la saisie et l'envoie au retour du réseau.
+          Pour connecter les téléphones sans rien taper, indiquez le nom et le
+          mot de passe du Wi-Fi de la salle dans Administration › Paramètres :
+          chaque feuille de marque porte alors un second QR code
+          (« 1 · Wi-Fi », puis « 2 · Saisie ») et une affichette à imprimer
+          reprend les étapes : bouton « Imprimer l'affichette Wi-Fi » sous
+          les champs du Wi-Fi, ou « Affichette Wi-Fi » sur la page des
+          feuilles de marque. Le téléphone mémorise le réseau : les fois
+          suivantes, le QR code « Saisie » suffit.
           Attention : un Wi-Fi « invités » (box Internet) isole les appareils
           les uns des autres et empêche les téléphones de joindre le PC. Avec
           le point d'accès mobile de Windows, l'adresse du PC est
           http://192.168.137.1:3000 (réglage par défaut).
+        </p>
+        <p>
+          <strong>Nombre de téléphones</strong> — le point d'accès mobile de
+          Windows accepte <strong>8 appareils au plus</strong> : 8 tables
+          (32 joueurs) avec un téléphone par table. Au-delà, prenez un routeur
+          Wi-Fi de voyage, qui en accepte bien davantage. Le logiciel, lui,
+          n'est pas la limite : il a été essayé avec 40 téléphones à la fois.
+        </p>
+        <p>
+          <strong>Deux téléphones sur une table</strong> — possible, par
+          exemple pour prendre le relais d'un téléphone sans batterie : le
+          second scanne le même QR code et retrouve les donnes déjà
+          enregistrées. Si les deux saisissent en même temps, rien n'est
+          écrasé : le téléphone qui envoie une saisie dépassée est averti
+          (« Cette table a été modifiée sur un autre téléphone ») et affiche
+          les donnes du PC ; il ne reste qu'à vérifier la dernière donne. Un
+          téléphone au repos reprend tout seul, en quelques secondes, ce qui
+          a été saisi sur l'autre. Le plus simple reste un seul téléphone par
+          table.
         </p>
 
         <h2>Adhérents, cartes de licence et fin d'un Challenge</h2>
@@ -293,11 +325,38 @@ import { environment } from '../../../environments/environment';
           montrer que ses adhérents.
         </p>
         <p>
+          <strong>Saisons proposées</strong> — la rubrique « Saisons
+          d'adhésion » des Paramètres liste les saisons proposées dans la
+          fiche du joueur, avec leur nombre d'adhérents. « Créer la saison
+          2027-2028 » ouvre la saison suivante, par exemple avant la reprise
+          pour enregistrer les adhésions à l'avance. La croix retire une
+          saison sans adhérent ; une saison qui en a reste affichée, et la
+          saison en cours est toujours présente.
+        </p>
+        <p>
+          <strong>Coordonnées des joueurs</strong> — option à activer dans
+          Paramètres. La fiche du joueur reçoit un e-mail, un téléphone
+          portable et un téléphone fixe, tous facultatifs ; la liste des
+          joueurs, une colonne « Coordonnées » (cliquer ouvre la messagerie ou
+          compose le numéro) et un bouton « E-mails » qui copie les adresses
+          des joueurs affichés — filtre « Adhérents de la saison » compris —
+          à coller dans le champ « Cci » d'un message. Ces données
+          personnelles ne sont visibles que des comptes administrateurs ; ne
+          les enregistrez qu'avec l'accord du joueur. Option désactivée :
+          elles sont masquées, rien n'est effacé.
+        </p>
+        <p>
           <strong>Lecteur de codes-barres</strong> — option à activer dans
           Paramètres. Un champ « Scanner une carte » apparaît sur les pages
           « Joueurs présents » et « Équipes » : passer la carte (code de 7
           chiffres des cartes FFT, ou numéro propre au club) coche le joueur ;
           un numéro inconnu ouvre la fiche de création, numéro déjà rempli.
+          Une carte passée deux fois est signalée en orange (« déjà
+          pointé(e) », « déjà inscrit(e) », « déjà dans une équipe ») sans
+          rien changer. Si le joueur d'une carte inconnue existe déjà dans la
+          liste (fiche créée sans numéro), taper son nom propose « Rattacher
+          la carte à cette fiche » : pas de seconde fiche. Un numéro déjà
+          attribué à un autre joueur est refusé.
         </p>
         <p>
           <strong>Clôturer un Challenge</strong> — quand il est terminé,

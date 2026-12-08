@@ -16,7 +16,70 @@ public class ModPlayers {
     // « Adhérent » = adhérent de la saison en cours ; member_seasons = toutes
     // ses saisons d'adhésion (« 2025,2026 »), pour l'historique.
     static string SELECT_BASE() {
-        return "SELECT p.id, p.licence, p.name, p.firstname, p.club_id, p.category, p.gender, p.birth_year, p.created_at, c.code AS club_code, c.name AS club_name, EXISTS(SELECT 1 FROM player_memberships m WHERE m.player_id = p.id AND m.season_year = " + ModPlayers.CurrentSeasonSql() + ") AS club_member, (SELECT GROUP_CONCAT(m2.season_year ORDER BY m2.season_year SEPARATOR ',') FROM player_memberships m2 WHERE m2.player_id = p.id) AS member_seasons FROM players p LEFT JOIN clubs c ON c.id = p.club_id"
+        return "SELECT p.id, p.licence, p.name, p.firstname, p.club_id, p.category, p.gender, p.birth_year, p.created_at, c.code AS club_code, c.name AS club_name, EXISTS(SELECT 1 FROM player_memberships m WHERE m.player_id = p.id AND m.season_year = " + ModPlayers.CurrentSeasonSql() + ") AS club_member, (SELECT GROUP_CONCAT(m2.season_year ORDER BY m2.season_year SEPARATOR ',') FROM player_memberships m2 WHERE m2.player_id = p.id) AS member_seasons, p.email, p.phone_mobile, p.phone_landline FROM players p LEFT JOIN clubs c ON c.id = p.club_id"
+    }
+
+    // Coordonnées (migration 017) : données personnelles, renvoyées aux
+    // seuls administrateurs. La liste des joueurs est lisible sans
+    // connexion, et le PC est joignable du Wi-Fi de la salle quand la
+    // saisie sur téléphone est activée.
+    static bool SeesContacts(WebContext ctx) {
+        return Auth.CheckRole(ctx, "admin") == 0
+    }
+
+    static JsonValue RowFor(List<string> r, bool contacts) {
+        let o: JsonValue = ModPlayers.Row(r)
+        if (contacts) {
+            o.AppendEntry("email", J.CellStrN(r.Get(13)))
+            o.AppendEntry("phone_mobile", J.CellStrN(r.Get(14)))
+            o.AppendEntry("phone_landline", J.CellStrN(r.Get(15)))
+        }
+        return o
+    }
+
+    // Valeur d'une coordonnée dans le corps : absente (ou null) = ne pas y
+    // toucher, chaîne vide = effacer. Un écran qui ne montre pas ces champs
+    // (option désactivée, rattachement d'une carte) ne les efface donc pas.
+    static string ContactErr(JsonValue b) {
+        let ev: JsonValue = b.Get("email")
+        if (ev.IsString()) {
+            let e: string = String.Trim(ev.AsString())
+            if (String.Length(e) > 190) { return "E-mail trop long (190 caractères au plus)" }
+            if (String.Length(e) > 0 && !String.Contains(e, "@")) { return "E-mail invalide : il manque « @ »" }
+        }
+        let pm: JsonValue = b.Get("phone_mobile")
+        if (pm.IsString()) { if (String.Length(String.Trim(pm.AsString())) > 30) { return "Téléphone portable trop long (30 caractères au plus)" } }
+        let pf: JsonValue = b.Get("phone_landline")
+        if (pf.IsString()) { if (String.Length(String.Trim(pf.AsString())) > 30) { return "Téléphone fixe trop long (30 caractères au plus)" } }
+        return ""
+    }
+
+    static List<string> ContactKeys() {
+        let keys: List<string> = new List<string>()
+        keys.Add("email")
+        keys.Add("phone_mobile")
+        keys.Add("phone_landline")
+        return keys
+    }
+
+    static void ContactsIns(SqlIns ins, JsonValue b) {
+        for k in ModPlayers.ContactKeys() {
+            let v: JsonValue = b.Get(k)
+            if (v.IsString()) {
+                let s: string = String.Trim(v.AsString())
+                if (String.Length(s) > 0) { ins.Set(k, s) }
+            }
+        }
+    }
+
+    static void ContactsUpd(SqlUpd upd, JsonValue b) {
+        for k in ModPlayers.ContactKeys() {
+            let v: JsonValue = b.Get(k)
+            if (v.IsString()) {
+                let s: string = String.Trim(v.AsString())
+                if (String.Length(s) > 0) { upd.Set(k, s) } else { upd.SetNull(k) }
+            }
+        }
     }
 
     // Adhésion à la saison en cours, posée ou retirée ; players.club_member
@@ -107,10 +170,11 @@ public class ModPlayers {
         sql = sql + " ORDER BY p.name ASC, p.firstname ASC"
 
         let rows: List<List<string>> = db.Rows(sql, params)
+        let contacts: bool = ModPlayers.SeesContacts(ctx)
         let arr: JsonValue = J.Arr()
         for i in 0..rows.Count() {
             let r: List<string> = rows.Get(i)
-            arr.AppendItem(ModPlayers.Row(r))
+            arr.AppendItem(ModPlayers.RowFor(r, contacts))
         }
         return J.Ok(arr)
     }
@@ -120,13 +184,14 @@ public class ModPlayers {
         let rows: List<List<string>> = db.Rows(ModPlayers.SELECT_BASE() + " WHERE p.id = ?", Db.P1(id))
         if (rows.Count() == 0) { return HttpErr.NotFound() }
         let r0: List<string> = rows.Get(0)
-        return J.Ok(ModPlayers.Row(r0))
+        return J.Ok(ModPlayers.RowFor(r0, ModPlayers.SeesContacts(ctx)))
     }
 
+    // Après création ou modification (réservées à l'admin) : fiche complète.
     static HttpResponse Refetch(Db db, int id) {
         let rows: List<List<string>> = db.Rows(ModPlayers.SELECT_BASE() + " WHERE p.id = ?", Db.P1(String.FromInt(id)))
         let r0: List<string> = rows.Get(0)
-        return J.Ok(ModPlayers.Row(r0))
+        return J.Ok(ModPlayers.RowFor(r0, true))
     }
 
     // Remplit un builder INSERT/UPDATE-like via callbacks Set/SetNull.
@@ -250,8 +315,11 @@ public class ModPlayers {
         // SQL suffit donc a rapprocher « AURELIEN » et « Aurélien ».
         let dup: HttpResponse = ModPlayers.RefuseIfDuplicate(db, name, firstname, "")
         if (dup != null) { return dup }
+        let cerr: string = ModPlayers.ContactErr(b)
+        if (String.Length(cerr) > 0) { return HttpErr.BadRequest(cerr) }
 
         let ins: SqlIns = new SqlIns()
+        ModPlayers.ContactsIns(ins, b)
         if (Fld.HasStr(b, "licence")) { ins.Set("licence", Fld.Str(b, "licence")) } else { ins.SetNull("licence") }
         ins.Set("name", name)
         ins.Set("firstname", firstname)
@@ -303,7 +371,11 @@ public class ModPlayers {
             return HttpErr.BadRequest("Un Relais ne se renomme pas : ce n'est pas une personne, mais la place fixe en Nord d'une table de 3.")
         }
 
+        let cerr: string = ModPlayers.ContactErr(b)
+        if (String.Length(cerr) > 0) { return HttpErr.BadRequest(cerr) }
+
         let upd: SqlUpd = new SqlUpd()
+        ModPlayers.ContactsUpd(upd, b)
         if (Fld.HasStr(b, "licence")) { upd.Set("licence", Fld.Str(b, "licence")) } else { upd.SetNull("licence") }
         upd.Set("name", name)
         upd.Set("firstname", firstname)

@@ -20,6 +20,7 @@ import { ApiService } from '../../../core/api.service';
 import { AppSettings } from '../../../core/app-settings.service';
 import { Club, Player } from '../../../core/api.types';
 import { matchPlayers } from './player-match';
+import { licenceKey } from '../../../shared/scan-card';
 
 export interface PlayerDialogData {
   player?: Player;
@@ -49,6 +50,33 @@ export interface PlayerDialogData {
           <mat-label>N° de licence — FFT ou propre au club (optionnel)</mat-label>
           <input matInput formControlName="licence" />
         </mat-form-field>
+        <!-- Numéro déjà attribué : la base le refuserait (licence unique),
+             avec un message illisible. -->
+        @if (licenceOwner(); as o) {
+          @if (data.licence && !data.player) {
+            <!-- Scan : le joueur existe déjà avec ce numéro, on le pointe. -->
+            <div class="dup dup-link">
+              <p>
+                <mat-icon>badge</mat-icon>
+                <span>
+                  Le numéro {{ form.controls.licence.value }} est déjà celui de
+                  <strong>{{ o.name }} {{ o.firstname }}</strong> (fiche n°{{ o.id }}).
+                </span>
+              </p>
+              <button mat-flat-button color="primary" type="button" (click)="ref.close(o)">
+                <mat-icon>check</mat-icon> C'est ce joueur : le prendre
+              </button>
+            </div>
+          } @else {
+            <p class="dup dup-same">
+              <mat-icon>block</mat-icon>
+              <span>
+                Le numéro {{ form.controls.licence.value }} est déjà celui de
+                <strong>{{ o.name }} {{ o.firstname }}</strong> (fiche n°{{ o.id }}).
+              </span>
+            </p>
+          }
+        }
         <div class="row2">
           <mat-form-field appearance="outline">
             <mat-label>Nom</mat-label>
@@ -62,15 +90,36 @@ export interface PlayerDialogData {
         <!-- Doublons signalés pendant la saisie : le serveur refuse de toute
              façon un doublon, mais l'apprendre après coup ne suffisait pas. -->
         @if (matches().same; as d) {
-          <p class="dup dup-same">
-            <mat-icon>block</mat-icon>
-            <span>
-              <strong>{{ d.name }} {{ d.firstname }}</strong> existe déjà
-              (fiche n°{{ d.id }}). Les majuscules, accents, espaces, tirets et
-              l'ordre nom/prénom ne comptent pas : modifiez la fiche existante
-              plutôt que d'en créer une seconde.
-            </span>
-          </p>
+          @if (data.licence && !data.player) {
+            <!-- Carte scannée inconnue, mais la personne est déjà en base
+                 (fiche créée sans numéro, ou avec un autre) : on rattache la
+                 carte à sa fiche au lieu d'en créer une seconde. -->
+            <div class="dup dup-link">
+              <p>
+                <mat-icon>badge</mat-icon>
+                <span>
+                  <strong>{{ d.name }} {{ d.firstname }}</strong> est déjà
+                  enregistré(e) (fiche n°{{ d.id }}{{ d.licence ? ', n° ' + d.licence : ', sans numéro' }}).
+                  @if (d.licence) {
+                    Rattacher la carte remplacera ce numéro par {{ data.licence }}.
+                  }
+                </span>
+              </p>
+              <button mat-flat-button color="primary" type="button" [disabled]="saving()" (click)="linkCard(d.id)">
+                <mat-icon>link</mat-icon> Rattacher la carte n° {{ data.licence }} à cette fiche
+              </button>
+            </div>
+          } @else {
+            <p class="dup dup-same">
+              <mat-icon>block</mat-icon>
+              <span>
+                <strong>{{ d.name }} {{ d.firstname }}</strong> existe déjà
+                (fiche n°{{ d.id }}). Les majuscules, accents, espaces, tirets et
+                l'ordre nom/prénom ne comptent pas : modifiez la fiche existante
+                plutôt que d'en créer une seconde.
+              </span>
+            </p>
+          }
         } @else if (matches().similar.length > 0) {
           <div class="dup dup-similar">
             <p>
@@ -85,6 +134,29 @@ export interface PlayerDialogData {
             <mat-checkbox [checked]="distinctConfirmed()" (change)="distinctConfirmed.set($event.checked)">
               J'ai vérifié : ce n'est pas la même personne
             </mat-checkbox>
+          </div>
+        }
+        <!-- Coordonnées (option, migration 017) : facultatives. -->
+        @if (settings.contactsEnabled()) {
+          <mat-form-field appearance="outline">
+            <mat-label>E-mail (facultatif)</mat-label>
+            <input matInput type="email" formControlName="email" autocomplete="off" />
+            <mat-icon matSuffix>mail</mat-icon>
+            @if (form.controls.email.invalid) {
+              <mat-error>Adresse e-mail invalide</mat-error>
+            }
+          </mat-form-field>
+          <div class="row2">
+            <mat-form-field appearance="outline">
+              <mat-label>Téléphone portable</mat-label>
+              <input matInput type="tel" formControlName="phone_mobile" autocomplete="off" />
+              <mat-icon matSuffix>smartphone</mat-icon>
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Téléphone fixe</mat-label>
+              <input matInput type="tel" formControlName="phone_landline" autocomplete="off" />
+              <mat-icon matSuffix>call</mat-icon>
+            </mat-form-field>
           </div>
         }
         <mat-form-field appearance="outline">
@@ -175,6 +247,8 @@ export interface PlayerDialogData {
     .dup mat-icon { flex: 0 0 auto; }
     .dup-same { flex-direction: row; align-items: flex-start; gap: 8px; background: #fdecea; color: #b71c1c; }
     .dup-similar { background: #fff4e5; color: #8a4b00; }
+    .dup-link { background: #e8f1fb; color: #0d3c7a; gap: 10px; }
+    .dup-link button { align-self: flex-start; }
     .seasons { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin: 4px 0 8px; }
     .seasons-label { width: 100%; font-size: 0.9em; color: #616161; }
     .err {
@@ -193,11 +267,16 @@ export class PlayerDialog implements OnInit {
 
   // Saisons d'adhésion cochées (années de début).
   seasons = signal<Set<number>>(new Set());
-  seasonChoices = computed(() => {
-    const cur = this.settings.currentSeason();
-    const all = new Set<number>([cur + 1, cur, cur - 1, cur - 2, ...this.seasons()]);
-    return [...all].sort((a, b) => b - a);
-  });
+  // Mêmes saisons que dans Administration › Paramètres : les saisons
+  // ouvertes, plus toute saison qui a des adhérents (celles de ce joueur
+  // comprises : décocher une ancienne saison ne la fait pas disparaître).
+  private ownSeasons = signal<number[]>([]);
+  seasonChoices = computed(() =>
+    this.settings.seasonsWith([
+      ...this.ownSeasons(),
+      ...this.allPlayers().flatMap((x) => (x.member_seasons ?? '').split(',').filter((y) => y).map(Number)),
+    ])
+  );
 
   toggleSeason(y: number, on: boolean): void {
     this.seasons.update((s) => {
@@ -228,9 +307,21 @@ export class PlayerDialog implements OnInit {
     }
     return matchPlayers(this.typedName(), this.typedFirstname(), this.allPlayers(), p?.id);
   });
+  // Fiche qui porte déjà le numéro saisi (zéros de tête ignorés).
+  private typedLicence = signal('');
+  licenceOwner = computed(() => {
+    const key = licenceKey(this.typedLicence());
+    if (!key) return null;
+    return this.allPlayers().find(
+      (x) => !x.is_relais && x.id !== this.data.player?.id && licenceKey(x.licence) === key
+    ) ?? null;
+  });
   // Doublon exact : création impossible. Nom proche : il faut confirmer.
   blockedByDuplicate = computed(
-    () => !!this.matches().same || (this.matches().similar.length > 0 && !this.distinctConfirmed())
+    () =>
+      !!this.licenceOwner() ||
+      !!this.matches().same ||
+      (this.matches().similar.length > 0 && !this.distinctConfirmed())
   );
 
   form = this.fb.nonNullable.group({
@@ -241,11 +332,15 @@ export class PlayerDialog implements OnInit {
     category: [''],
     gender: [null as 'M' | 'F' | null],
     birth_year: [null as number | null],
+    email: ['', [Validators.email, Validators.maxLength(190)]],
+    phone_mobile: ['', [Validators.maxLength(30)]],
+    phone_landline: ['', [Validators.maxLength(30)]],
   });
 
   ngOnInit(): void {
     this.api.clubs().subscribe((c) => this.clubs.set(c));
     this.api.players().subscribe({ next: (p) => this.allPlayers.set(p), error: () => this.allPlayers.set([]) });
+    this.form.controls.licence.valueChanges.subscribe((v) => this.typedLicence.set(v ?? ''));
     this.form.controls.name.valueChanges.subscribe((v) => {
       this.typedName.set(v ?? '');
       this.distinctConfirmed.set(false);
@@ -264,13 +359,55 @@ export class PlayerDialog implements OnInit {
         category: p.category || '',
         gender: p.gender,
         birth_year: p.birth_year,
+        email: p.email || '',
+        phone_mobile: p.phone_mobile || '',
+        phone_landline: p.phone_landline || '',
       });
-      this.seasons.set(
-        new Set((p.member_seasons ?? '').split(',').filter((x) => x).map((x) => Number(x)))
-      );
+      const own = (p.member_seasons ?? '').split(',').filter((x) => x).map((x) => Number(x));
+      this.ownSeasons.set(own);
+      this.seasons.set(new Set(own));
     } else if (this.data.licence) {
       this.form.patchValue({ licence: this.data.licence });
     }
+  }
+
+  // Rattache la carte scannée à la fiche existante : seule la licence
+  // change, le reste de la fiche (saisons comprises) est renvoyé tel quel.
+  linkCard(id: number): void {
+    const licence = this.data.licence;
+    if (!licence) return;
+    this.saving.set(true);
+    this.errorMsg.set(null);
+    this.api.player(id).subscribe({
+      next: (p) => {
+        const seasons = (p.member_seasons ?? '').split(',').filter((x) => x).map((x) => Number(x));
+        const data = {
+          licence,
+          name: p.name,
+          firstname: p.firstname,
+          club_id: p.club_id,
+          category: p.category,
+          gender: p.gender,
+          birth_year: p.birth_year,
+          club_member: p.club_member,
+          member_seasons: seasons,
+        } as unknown as Partial<Player>;
+        this.api.updatePlayer(id, data).subscribe({
+          next: (saved) => {
+            this.saving.set(false);
+            this.ref.close(saved);
+          },
+          error: (err) => {
+            this.errorMsg.set(err?.error?.error || 'Erreur d\'enregistrement');
+            this.saving.set(false);
+          },
+        });
+      },
+      error: (err) => {
+        this.errorMsg.set(err?.error?.error || 'Fiche introuvable');
+        this.saving.set(false);
+      },
+    });
   }
 
   submit(): void {
@@ -287,6 +424,11 @@ export class PlayerDialog implements OnInit {
       birth_year: v.birth_year,
       club_member: seasons.includes(this.settings.currentSeason()),
       member_seasons: seasons,
+      // Coordonnées envoyées seulement si l'option les montre : absentes,
+      // le serveur n'y touche pas (option désactivée = rien d'effacé).
+      ...(this.settings.contactsEnabled()
+        ? { email: v.email.trim(), phone_mobile: v.phone_mobile.trim(), phone_landline: v.phone_landline.trim() }
+        : {}),
     } as unknown as Partial<Player>;
     this.saving.set(true);
     this.errorMsg.set(null);

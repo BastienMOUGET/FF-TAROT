@@ -37,6 +37,22 @@ public class ModTableEntry {
         return "open"
     }
 
+    // Version des donnes d'une table : nombre et empreinte (CRC32) de leur
+    // contenu. Deux téléphones peuvent ouvrir la même table ; chacun renvoie
+    // la liste complète de ses donnes, en citant la version dont il est
+    // parti (« base »). Si la table a changé entre-temps (autre téléphone,
+    // donne corrigée au PC), l'envoi est refusé au lieu d'écraser ce qui a
+    // été saisi ailleurs. Sans colonne ni migration.
+    static string Version(Db db, string trId) {
+        if (String.Length(trId) == 0) { return "0-0" }
+        let rows: List<List<string>> = db.Rows(
+            "SELECT CONCAT(COUNT(*), '-', COALESCE(SUM(CRC32(CONCAT_WS('|', hand_number, IFNULL(taker_seat, ''), score_n, score_s, score_e, score_o, IFNULL(detail, '')))), 0)) FROM hand_results WHERE table_result_id = ?",
+            Db.P1(trId))
+        if (rows.Count() == 0) { return "0-0" }
+        let r0: List<string> = rows.Get(0)
+        return r0.Get(0)
+    }
+
     // GET /api/table-entry/:roundId/:tableNumber/:token
     public static HttpResponse Get(WebContext ctx, Db db) {
         if (!ModTableEntry.TokenOk(ctx)) { return HttpErr.NotFound() }
@@ -98,6 +114,7 @@ public class ModTableEntry {
             }
         }
         o.AppendEntry("hands", hands)
+        o.AppendEntry("version", J.Str(ModTableEntry.Version(db, trId)))
         return J.Ok(o)
     }
 
@@ -110,7 +127,8 @@ public class ModTableEntry {
     // PUT /api/table-entry/:roundId/:tableNumber/:token/hands — remplace
     // toutes les donnes de la table par celles du téléphone (le téléphone
     // renvoie l'état complet : un envoi rejoué après une coupure du réseau
-    // ne crée pas de doublon). Refusé une fois le résultat proposé.
+    // ne crée pas de doublon). Refusé une fois le résultat proposé, ou si
+    // la table a changé depuis la version « base » du téléphone (409).
     public static HttpResponse SaveHands(WebContext ctx, Db db) {
         if (!ModTableEntry.TokenOk(ctx)) { return HttpErr.NotFound() }
         let roundId: string = ctx.Param("roundId")
@@ -127,6 +145,16 @@ public class ModTableEntry {
         db.Begin()
         let trId: string = ModScoring.EnsureTrId(db, roundId, table)
         if (String.Length(trId) == 0) { db.Rollback() return HttpErr.NotFound() }
+        // Envoi parti d'une version périmée : la table a été modifiée
+        // ailleurs. Refusé (409) ; le téléphone recharge la table. Un envoi
+        // sans « base » (page ouverte avant cette version) reste accepté.
+        let bv: JsonValue = b.Get("base")
+        if (bv.IsString()) {
+            if (bv.AsString() != ModTableEntry.Version(db, trId)) {
+                db.Rollback()
+                return J.Err(409, "Cette table a été modifiée sur un autre téléphone ou au PC : la saisie a été mise à jour, vérifiez la dernière donne.")
+            }
+        }
         if (!db.Exec("DELETE FROM hand_results WHERE table_result_id = ?", Db.P1(trId))) { db.Rollback() return HttpErr.FromDb(db.LastError()) }
         for k in 0..hv.Length() {
             let h: JsonValue = hv.At(k)

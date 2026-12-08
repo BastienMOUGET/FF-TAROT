@@ -113,6 +113,12 @@ export const routes: Routes = [
           ),
       },
       {
+        // Affichette Wi-Fi de la salle (saisie sur téléphone).
+        path: 'affichette-wifi',
+        loadComponent: () =>
+          import('./pages/wifi-poster/wifi-poster.page').then((m) => m.WifiPosterPage),
+      },
+      {
         path: 'aide',
         loadComponent: () =>
           import('./pages/help/help.page').then((m) => m.HelpPage),

@@ -50,7 +50,23 @@ public class Program {
 
         var port: int = String.ToInt(Config.Get("PORT", "3000"))
 
-        Console.WriteLine("PABB90 API — port " + String.FromInt(port))
-        app.Serve(port)
+        // Délai de lecture et d'écriture de chaque connexion. Le serveur sert
+        // une connexion à la fois (la connexion à la base n'est pas
+        // partagée entre fils) : sans délai, un téléphone qui perd le Wi-Fi
+        // en pleine requête, ou une connexion ouverte d'avance par un
+        // navigateur et restée muette, bloquait le serveur pour tout le
+        // monde, PC compris, jusqu'à sa fermeture (constaté le 2026-12-08 :
+        // « écran blanc »). La bibliothèque passe la valeur telle quelle à
+        // SO_RCVTIMEO / SO_SNDTIMEO, comprise en secondes sous Linux mais en
+        // millisecondes sous Windows : d'où la conversion.
+        var connTimeout: int = String.ToInt(Config.Get("CONN_TIMEOUT_SEC", "5"))
+        if (connTimeout < 1) { connTimeout = 5 }
+        var sockTimeout: int = connTimeout
+        if (Config.Get("OS", "") == "Windows_NT") { sockTimeout = connTimeout * 1000 }
+        let cfg = HttpServerConfig.Default()
+        HttpServerConfig.WithHeaderTimeoutSec(cfg, sockTimeout)
+
+        Console.WriteLine("PABB90 API — port " + String.FromInt(port) + ", délai de connexion " + String.FromInt(connTimeout) + " s")
+        app.ServeWith(port, cfg)
     }
 }

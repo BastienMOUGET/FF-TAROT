@@ -45,6 +45,10 @@ export interface Player {
   club_member: boolean;
   // Saisons d'adhésion (année de début), « 2025,2026 » (migration 014).
   member_seasons?: string | null;
+  // Coordonnées (migration 017), renvoyées aux seuls administrateurs.
+  email?: string | null;
+  phone_mobile?: string | null;
+  phone_landline?: string | null;
 }
 
 // Réponse 409 de DELETE /api/players/:id quand le joueur est engagé quelque
@@ -208,10 +212,15 @@ export interface Settings {
   default_club_id?: string | null;
   pcn_enabled?: string | null;
   season_start_month?: string | null;
+  seasons?: string | null;
   barcode_enabled?: string | null;
+  player_contacts_enabled?: string | null;
   phone_entry_enabled?: string | null;
   phone_base_url?: string | null;
   calculator_enabled?: string | null;
+  wifi_ssid?: string | null;
+  wifi_password?: string | null;
+  wifi_security?: string | null;
   [key: string]: string | null | undefined;
 }
 
@@ -344,6 +353,8 @@ export interface TableEntry {
   hands: TableEntryHand[];
   // Calculateur de donne au téléphone (option de l'Administration).
   calculator_enabled?: boolean;
+  // Version des donnes de la table (deux téléphones sur la même table).
+  version?: string;
 }
 
 export interface RankingEntry {

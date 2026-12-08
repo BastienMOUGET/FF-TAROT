@@ -83,6 +83,42 @@ public class ModClubs {
         return J.Ok(o)
     }
 
+    // POST /api/clubs/:id/reassign (admin) — { to: 7, tournaments: true|false,
+    // players: true|false }. Changement de « Notre club » (un club par
+    // installation) : au choix, les Challenges et tournois de l'ancien club
+    // passent au nouveau (son logo s'imprime sur leurs classements), et/ou
+    // ses joueurs. Sert à corriger un premier réglage. Renvoie les nombres
+    // déplacés.
+    public static HttpResponse Reassign(WebContext ctx, Db db) {
+        let rc: int = Auth.CheckRole(ctx, "admin")
+        if (rc == 401) { return HttpErr.Unauthorized() }
+        if (rc == 403) { return HttpErr.Forbidden() }
+        let from: string = ctx.Param("id")
+        let pr: JsonResult = Json.Parse(ctx.Body)
+        if (!pr.Ok) { return HttpErr.BadRequest("JSON invalide") }
+        let b: JsonValue = pr.Value
+        if (!Fld.HasInt(b, "to")) { return HttpErr.BadRequest("to requis") }
+        let to: string = Fld.IntStr(b, "to")
+        if (to == from) { return HttpErr.BadRequest("Même club") }
+        if (!db.ExistsById("clubs", to) || !db.ExistsById("clubs", from)) { return HttpErr.NotFound() }
+        db.Begin()
+        var nt: int = 0
+        if (Fld.BoolTo01(b, "tournaments") == "1") {
+            if (!db.Exec("UPDATE tournaments SET club_id = ? WHERE club_id = ?", Db.P2(to, from))) { db.Rollback() return HttpErr.FromDb(db.LastError()) }
+            nt = db.Changes()
+        }
+        var np: int = 0
+        if (Fld.BoolTo01(b, "players") == "1") {
+            if (!db.Exec("UPDATE players SET club_id = ? WHERE club_id = ? AND is_relais = FALSE", Db.P2(to, from))) { db.Rollback() return HttpErr.FromDb(db.LastError()) }
+            np = db.Changes()
+        }
+        db.Commit()
+        let o: JsonValue = J.Obj()
+        o.AppendEntry("tournaments", J.Int(nt))
+        o.AppendEntry("players", J.Int(np))
+        return J.Ok(o)
+    }
+
     static HttpResponse Refetch(Db db, int id) {
         let rows: List<List<string>> = db.Rows(ModClubs.SELECT_BASE() + " WHERE c.id = ?", Db.P1(String.FromInt(id)))
         let r0: List<string> = rows.Get(0)

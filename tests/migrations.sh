@@ -110,6 +110,8 @@ check "colonne tournaments.closed_at (014)" "$(R mt_fresh -e "SELECT COUNT(*) FR
 check "colonne table_results.submitted_at (015)" "$(R mt_fresh -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='mt_fresh' AND table_name='table_results' AND column_name='submitted_at'")" 1
 # 016 : détail d'une donne saisie au téléphone.
 check "colonne hand_results.detail (016)" "$(R mt_fresh -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='mt_fresh' AND table_name='hand_results' AND column_name='detail'")" 1
+# 017 : coordonnées des joueurs (option).
+check "colonnes players.email / phone_mobile / phone_landline (017)" "$(R mt_fresh -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='mt_fresh' AND table_name='players' AND column_name IN ('email','phone_mobile','phone_landline')")" 3
 
 # ---------------------------------------------------------------- 2. rejeu
 step "2. Rejeu : rien ne doit être réappliqué"

@@ -120,7 +120,7 @@ import { DrawnSeat, Orientation, drawSeats } from './seat-draw';
           </button>
         } @else {
           @if (settings.barcodeEnabled()) {
-            <app-scan-card [players]="players()" (found)="onScanFound($event)" (unknown)="openNewPlayer($event)" />
+            <app-scan-card [players]="players()" [already]="scanAlready" (refreshed)="players.set($event)" (found)="onScanFound($event)" (unknown)="openNewPlayer($event)" />
           }
           <mat-form-field appearance="outline" class="full search">
             <mat-label>Filtrer</mat-label>
@@ -860,13 +860,16 @@ export class TeamsPage implements OnInit {
     this.location.back();
   }
 
-  // Carte scannée d'un joueur connu : il est coché (jamais décoché par un
-  // second passage de la carte).
+  // Carte déjà passée : signalée à côté du champ de scan, sans rien changer
+  // (un second passage ne décoche jamais le joueur).
+  scanAlready = (p: Player): string | null => {
+    if (!this.selectablePlayers().some((x) => x.id === p.id)) return 'est déjà inscrit(e) à ce tournoi';
+    if (this.drawSelection().has(p.id)) return 'est déjà pointé(e)';
+    return null;
+  };
+
+  // Carte scannée d'un joueur connu, pas encore pointé : il est coché.
   onScanFound(p: Player): void {
-    if (!this.selectablePlayers().some((x) => x.id === p.id)) {
-      this.snack.open(`${p.name} ${p.firstname} est déjà inscrit`, 'Fermer', { duration: 2500 });
-      return;
-    }
     if (!this.drawSelection().has(p.id)) this.toggleDraw(p.id);
   }
 
@@ -875,12 +878,21 @@ export class TeamsPage implements OnInit {
     const ref = this.dialog.open(PlayerDialog, { data: licence ? { licence } : {} });
     ref.afterClosed().subscribe((created: Player | undefined) => {
       if (!created) return;
-      this.players.update((list) => [...list, created]);
+      // Carte rattachée à une fiche existante : la fiche est remplacée, pas
+      // ajoutée une seconde fois.
+      const linked = this.players().some((p) => p.id === created.id);
+      this.players.update((list) => (linked ? list.map((p) => (p.id === created.id ? created : p)) : [...list, created]));
+      if (linked && !this.selectablePlayers().some((p) => p.id === created.id)) {
+        this.snack.open(`${created.name} ${created.firstname} est déjà inscrit(e) à ce tournoi`, 'Fermer', { duration: 3000 });
+        return;
+      }
       this.drawSelection.update((s) => new Set(s).add(created.id));
       this.persistDraw();
-      this.snack.open(`${created.name} ${created.firstname} ajouté(e)`, 'Fermer', {
-        duration: 2000,
-      });
+      this.snack.open(
+        linked ? `${created.name} ${created.firstname} pointé(e)` : `${created.name} ${created.firstname} ajouté(e)`,
+        'Fermer',
+        { duration: 2500 }
+      );
     });
   }
 

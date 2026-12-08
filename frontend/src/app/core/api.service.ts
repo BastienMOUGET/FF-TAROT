@@ -37,6 +37,10 @@ export class ApiService {
     this.http.get<Club>(`${this.base}/clubs/${id}`);
   setClubLogo = (id: number, logo: string | null): Observable<Club> =>
     this.http.put<Club>(`${this.base}/clubs/${id}/logo`, { logo });
+  // Changement de « Notre club » : Challenges et tournois (et au choix les
+  // joueurs) de l'ancien club rattachés au nouveau.
+  reassignClub = (from: number, to: number, what: { tournaments: boolean; players: boolean }): Observable<{ tournaments: number; players: number }> =>
+    this.http.post<{ tournaments: number; players: number }>(`${this.base}/clubs/${from}/reassign`, { to, ...what });
   createClub = (data: Partial<Club>): Observable<Club> =>
     this.http.post<Club>(`${this.base}/clubs`, data);
   updateClub = (id: number, data: Partial<Club>): Observable<Club> =>
@@ -216,8 +220,9 @@ export class ApiService {
     this.http.post<TableResult>(`${this.base}/rounds/${roundId}/tables/${tableNumber}/reopen-entry`, {});
   tableEntry = (roundId: number, table: number, token: string): Observable<TableEntry> =>
     this.http.get<TableEntry>(`${this.base}/table-entry/${roundId}/${table}/${token}`);
-  saveTableEntry = (roundId: number, table: number, token: string, hands: TableEntryHand[]): Observable<TableEntry> =>
-    this.http.put<TableEntry>(`${this.base}/table-entry/${roundId}/${table}/${token}/hands`, { hands });
+  // `base` : version de la table dont part le téléphone (409 si elle a changé).
+  saveTableEntry = (roundId: number, table: number, token: string, hands: TableEntryHand[], base?: string): Observable<TableEntry> =>
+    this.http.put<TableEntry>(`${this.base}/table-entry/${roundId}/${table}/${token}/hands`, base === undefined ? { hands } : { hands, base });
   submitTableEntry = (roundId: number, table: number, token: string): Observable<TableEntry> =>
     this.http.post<TableEntry>(`${this.base}/table-entry/${roundId}/${table}/${token}/submit`, {});
   unvalidateTable = (roundId: number, tableNumber: number): Observable<TableResult> =>

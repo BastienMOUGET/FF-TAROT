@@ -1,5 +1,5 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DatePipe, Location } from '@angular/common';
 
 import { MatButtonModule } from '@angular/material/button';
@@ -20,7 +20,7 @@ import { RouteSheet, RouteSheetSeat, Seat } from '../../core/api.types';
 // pas imprimer 32 pages une soirée de 8 tables.
 @Component({
   selector: 'app-score-sheets-page',
-  imports: [DatePipe, MatButtonModule, MatIconModule, MatProgressSpinnerModule, QrCode],
+  imports: [DatePipe, MatButtonModule, MatIconModule, MatProgressSpinnerModule, QrCode, RouterLink],
   template: `
     <div class="no-print toolbar">
       <button type="button" class="back" (click)="goBack()">
@@ -45,6 +45,11 @@ import { RouteSheet, RouteSheetSeat, Seat } from '../../core/api.types';
       </label>
       <span class="spacer"></span>
       <span class="count">{{ sheetCount() }} feuille(s) · {{ pageCount() }} page(s)</span>
+      @if (settings.phoneEntryEnabled() && settings.wifiQr()) {
+        <a mat-stroked-button color="primary" routerLink="/affichette-wifi">
+          <mat-icon>wifi</mat-icon> Affichette Wi-Fi
+        </a>
+      }
       <button mat-flat-button color="primary" (click)="print()">
         <mat-icon>print</mat-icon> Imprimer
       </button>
@@ -68,7 +73,14 @@ import { RouteSheet, RouteSheetSeat, Seat } from '../../core/api.types';
                   <!-- Saisie sur téléphone (option, migration 015) : la table
                        scanne ce code pour saisir ses donnes. -->
                   @if (phoneLink(r.round_number, t.table_number); as url) {
-                    <app-qr-code class="qr" [value]="url" [size]="52" />
+                    <!-- 1 : rejoindre le Wi-Fi de la salle (s'il est réglé),
+                         2 : ouvrir la saisie de cette table. -->
+                    <span class="qrs">
+                      @if (settings.wifiQr(); as wifi) {
+                        <span class="qr-fig"><app-qr-code [value]="wifi" [size]="52" /><span class="qr-cap">1 · Wi-Fi</span></span>
+                      }
+                      <span class="qr-fig"><app-qr-code [value]="url" [size]="52" /><span class="qr-cap">{{ settings.wifiQr() ? '2 · Saisie' : 'Saisie' }}</span></span>
+                    </span>
                   }
                 </div>
               </header>
@@ -149,7 +161,9 @@ import { RouteSheet, RouteSheetSeat, Seat } from '../../core/api.types';
     header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
     .title { font-size: 1em; color: #424242; }
     .where { display: flex; gap: 20px; align-items: center; }
-    .qr { margin: -6px 0 -6px 4px; }
+    .qrs { display: inline-flex; gap: 6px; margin: -10px 0 2px 4px; }
+    .qr-fig { display: inline-flex; flex-direction: column; align-items: center; }
+    .qr-cap { font-size: 7pt; line-height: 1; color: #424242; margin-top: 1px; white-space: nowrap; }
     .big { font-size: 1.4em; font-weight: 700; }
     table { width: 100%; border-collapse: collapse; }
     th, td { border: 1px solid #616161; padding: 4px; }
@@ -239,7 +253,7 @@ export class ScoreSheetsPage implements OnInit {
 
   // Adresses de saisie sur téléphone, par « manche-table » (option).
   private links = signal<Map<string, string>>(new Map());
-  private settings = inject(AppSettings);
+  protected settings = inject(AppSettings);
 
   phoneLink(round: number, table: number): string | null {
     if (!this.settings.phoneEntryEnabled()) return null;

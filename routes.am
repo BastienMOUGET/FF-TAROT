@@ -44,6 +44,7 @@ public class Routes {
         app.Post("/api/clubs", ctx => ModClubs.Create(ctx, db))
         app.Put("/api/clubs/:id", ctx => ModClubs.Update(ctx, db))
         app.Put("/api/clubs/:id/logo", ctx => ModClubs.SetLogo(ctx, db))
+        app.Post("/api/clubs/:id/reassign", ctx => ModClubs.Reassign(ctx, db))
         app.Delete("/api/clubs/:id", ctx => ModClubs.Remove(ctx, db))
 
         // Référentiel — types de pénalité

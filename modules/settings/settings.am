@@ -12,7 +12,12 @@ import Amalgame.Json
 // phone_entry_enabled ('1' / '0' : saisie des tables sur téléphone, 015),
 // phone_base_url (adresse du PC vue des téléphones, ex. http://192.168.137.1:3000),
 // calculator_enabled ('0' = calculateur de donne du téléphone désactivé ;
-// absent ou '1' = activé, réglage par défaut).
+// absent ou '1' = activé, réglage par défaut), wifi_ssid / wifi_password /
+// wifi_security (WPA, WEP, nopass) : QR code Wi-Fi des feuilles de marque
+// et de l'affichette, pour connecter les téléphones au réseau de la salle.
+// player_contacts_enabled ('1' / '0' : coordonnées des joueurs, e-mail et
+// téléphones, dans la fiche et la liste des joueurs, 017), seasons
+// (saisons d'adhésion ouvertes, années de début : « 2026,2027 »).
 public class ModSettings {
 
     // GET /api/settings → { "clé": "valeur", ... } (valeurs en chaînes)
@@ -45,6 +50,11 @@ public class ModSettings {
         keys.Add("phone_entry_enabled")
         keys.Add("phone_base_url")
         keys.Add("calculator_enabled")
+        keys.Add("wifi_ssid")
+        keys.Add("wifi_password")
+        keys.Add("wifi_security")
+        keys.Add("player_contacts_enabled")
+        keys.Add("seasons")
         db.Begin()
         for k in keys {
             // Fld.HasStr ignore la chaîne vide ; on lit la valeur brute pour

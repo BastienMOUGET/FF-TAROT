@@ -51,6 +51,9 @@ interface Row {
           }
         </div>
 
+        @if (notice(); as n) {
+          <p class="banner warn" (click)="notice.set(null)">{{ n }}</p>
+        }
         @if (t.status === 'submitted') {
           <p class="banner info">
             Résultat transmis à l'organisateur, en attente de sa confirmation.
@@ -154,6 +157,7 @@ interface Row {
     .banner.info { background: #e3f2fd; color: #0d47a1; }
     .banner.ok { background: #e8f5e9; color: #1b5e20; }
     .banner.err { background: #ffebee; color: #b71c1c; }
+    .banner.warn { background: #fff3e0; color: #8a4b00; font-weight: 600; }
     .muted { color: #5b6478; }
   `,
 })
@@ -171,6 +175,12 @@ export class TableEntryPage implements OnInit, OnDestroy {
   error = signal<string | null>(null);
   saveState = signal<'saved' | 'saving' | 'offline' | 'error'>('saved');
   saveError = signal('');
+  // Table modifiée ailleurs (autre téléphone, PC) : message affiché.
+  notice = signal<string | null>(null);
+  private noticeTimer: ReturnType<typeof setTimeout> | null = null;
+  // Version des donnes du PC dont part ce téléphone (deux téléphones sur
+  // la même table : un envoi périmé est refusé au lieu d'écraser).
+  private version: string | undefined;
 
   private roundId = 0;
   private table = 0;
@@ -209,15 +219,61 @@ export class TableEntryPage implements OnInit, OnDestroy {
     document.title = `Table ${this.table} — PABB90`;
     this.load(true);
     // Suivi de la confirmation (ou d'un renvoi pour correction) par le PC.
+    // Pendant la saisie, un téléphone au repos reprend aussi les donnes
+    // saisies sur un autre téléphone de la même table.
     this.poll = setInterval(() => {
       if (this.entry()?.status !== 'open') this.load(false);
       else if (this.saveState() === 'offline') this.flush();
+      else if (this.idle()) this.refresh('Saisie mise à jour depuis un autre téléphone.');
     }, 10000);
   }
 
   ngOnDestroy(): void {
     if (this.poll) clearInterval(this.poll);
     if (this.saveTimer) clearTimeout(this.saveTimer);
+    if (this.noticeTimer) clearTimeout(this.noticeTimer);
+  }
+
+  // Rien en cours sur ce téléphone : tout est enregistré, et aucune donne
+  // n'est en train d'être saisie ou corrigée.
+  private idle(): boolean {
+    if (this.saveState() !== 'saved' || this.saveTimer) return false;
+    const i = this.openIndex();
+    const r = i === null ? null : this.rows()[i];
+    return !r || this.blank(r);
+  }
+
+  private say(msg: string): void {
+    this.notice.set(msg);
+    if (this.noticeTimer) clearTimeout(this.noticeTimer);
+    this.noticeTimer = setTimeout(() => this.notice.set(null), 12000);
+  }
+
+  // Relit la table au PC. Si elle a changé (autre téléphone, PC), les
+  // donnes du PC remplacent celles du téléphone ; la donne en cours de
+  // saisie, pas encore envoyée, est gardée à la suite.
+  private refresh(msg: string, force = false): void {
+    this.api.tableEntry(this.roundId, this.table, this.token).subscribe({
+      next: (t) => {
+        if (!force && t.version === this.version && t.status === this.entry()?.status) return;
+        const pending = this.rows().find((r) => r.d && !this.isDone(r) && !this.blank(r));
+        this.entry.set(t);
+        this.version = t.version;
+        let rows = this.fromHands(t.hands);
+        if (pending && t.status === 'open') {
+          if (rows.length > 0 && rows[rows.length - 1].d && this.blank(rows[rows.length - 1])) rows = rows.slice(0, -1);
+          rows = [...rows, pending];
+        }
+        this.rows.set(rows);
+        this.openIndex.set(rows.length > 0 && !this.isDone(rows[rows.length - 1]) ? rows.length - 1 : null);
+        this.saveState.set('saved');
+        this.writeLocal();
+        if (force || t.status === 'open') this.say(msg);
+      },
+      error: () => {
+        /* réseau : nouvel essai au prochain passage */
+      },
+    });
   }
 
   isDone(r: Row): boolean {
@@ -245,12 +301,21 @@ export class TableEntryPage implements OnInit, OnDestroy {
         this.entry.set(t);
         this.error.set(null);
         const local = this.readLocal();
-        if (first && t.status === 'open' && local && local.some((r) => this.isDone(r)) && local.length >= t.hands.length) {
-          // Saisie gardée sur le téléphone (coupure du réseau, page rechargée).
-          this.rows.set(local);
+        if (first && t.status === 'open' && local && local.base === t.version && local.rows.some((r) => this.isDone(r))) {
+          // Saisie gardée sur le téléphone (coupure du réseau, page
+          // rechargée), partie de l'état actuel du PC : on la reprend et on
+          // l'envoie. Si la table a changé ailleurs depuis (relais par un
+          // autre téléphone), c'est l'état du PC qui fait foi.
+          this.version = t.version;
+          this.rows.set(local.rows);
           this.flush();
         } else if (first || !wasOpen) {
+          this.version = t.version;
           this.rows.set(this.fromHands(t.hands));
+          if (first && local && local.base !== t.version && local.rows.some((r) => this.isDone(r)) && t.status === 'open') {
+            this.say('Cette table a été modifiée sur un autre téléphone : voici la saisie enregistrée sur le PC.');
+            this.writeLocal();
+          }
         }
         // La donne en cours (la dernière, si elle est à compléter) reste
         // ouverte pendant la saisie, même une fois complète.
@@ -312,15 +377,21 @@ export class TableEntryPage implements OnInit, OnDestroy {
   }
 
   private flush(): void {
+    this.saveTimer = null;
     if (!this.editable()) return;
     this.saveState.set('saving');
-    this.api.saveTableEntry(this.roundId, this.table, this.token, this.hands()).subscribe({
+    this.api.saveTableEntry(this.roundId, this.table, this.token, this.hands(), this.version).subscribe({
       next: (t) => {
-        this.saveState.set('saved');
+        this.version = t.version;
+        this.writeLocal();
+        // Une modification faite pendant l'envoi repart avec la version à jour.
+        this.saveState.set(this.saveTimer ? 'saving' : 'saved');
         if (t.status !== 'open') this.entry.set(t);
       },
       error: (e: HttpErrorResponse) => {
-        if (e.status === 0 || e.status >= 500) {
+        if (e.status === 409) {
+          this.refresh(e.error?.error || 'Cette table a été modifiée sur un autre téléphone : vérifiez la dernière donne.', true);
+        } else if (e.status === 0 || e.status >= 500) {
           this.saveState.set('offline');
         } else {
           this.saveState.set('error');
@@ -335,7 +406,8 @@ export class TableEntryPage implements OnInit, OnDestroy {
     if (!this.canSubmit()) return;
     if (!confirm('Les quatre joueurs sont-ils d’accord avec ce résultat ?\n\nIl sera transmis à l’organisateur et ne pourra plus être modifié sur ce téléphone.')) return;
     if (this.saveTimer) clearTimeout(this.saveTimer);
-    this.api.saveTableEntry(this.roundId, this.table, this.token, this.hands()).subscribe({
+    this.saveTimer = null;
+    this.api.saveTableEntry(this.roundId, this.table, this.token, this.hands(), this.version).subscribe({
       next: () =>
         this.api.submitTableEntry(this.roundId, this.table, this.token).subscribe({
           next: (t) => {
@@ -347,22 +419,34 @@ export class TableEntryPage implements OnInit, OnDestroy {
           },
           error: (e: HttpErrorResponse) => alert(e.error?.error || 'Transmission impossible : réessayez.'),
         }),
-      error: (e: HttpErrorResponse) =>
-        alert(e.status === 0 ? 'Pas de réseau : rapprochez-vous du Wi-Fi du club et réessayez.' : e.error?.error || 'Transmission impossible'),
+      error: (e: HttpErrorResponse) => {
+        if (e.status === 409) {
+          // Table modifiée ailleurs : rien n'est transmis, la table relit
+          // la saisie à jour avant de valider.
+          this.refresh('Cette table a été modifiée sur un autre téléphone : vérifiez les donnes, puis validez à nouveau.', true);
+          return;
+        }
+        alert(e.status === 0 ? 'Pas de réseau : rapprochez-vous du Wi-Fi du club et réessayez.' : e.error?.error || 'Transmission impossible');
+      },
     });
   }
 
+  // Saisie gardée sur le téléphone, avec la version du PC dont elle part.
   private writeLocal(): void {
     try {
-      localStorage.setItem(this.storeKey, JSON.stringify(this.rows()));
+      localStorage.setItem(this.storeKey, JSON.stringify({ base: this.version, rows: this.rows() }));
     } catch {
       /* stockage indisponible : la saisie part quand même au PC */
     }
   }
-  private readLocal(): Row[] | null {
+  private readLocal(): { base: string | undefined; rows: Row[] } | null {
     try {
       const v = localStorage.getItem(this.storeKey);
-      return v ? (JSON.parse(v) as Row[]) : null;
+      if (!v) return null;
+      const o = JSON.parse(v);
+      // Ancien format (liste seule, version précédente de la page) : sans
+      // version, on ne peut pas savoir s'il est à jour ; l'état du PC fait foi.
+      return Array.isArray(o) ? { base: '?', rows: o as Row[] } : (o as { base: string | undefined; rows: Row[] });
     } catch {
       return null;
     }
