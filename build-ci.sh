@@ -51,7 +51,8 @@ cp amalgame.lock amalgame.toml "$WORK/"
     cd "$WORK"
     awk '/^\[\[package\]\]/{g="";t=""} /^git/{gsub(/"/,"",$3);g=$3} /^tag/{gsub(/"/,"",$3);t=$3; if (g!="") print g"@"t}' amalgame.lock \
         | while read -r p; do amc package add "$p" >/dev/null 2>&1 || { echo "amc package add $p a échoué" >&2; exit 1; }; done
-    for p in net-http@v0.26.1 tls@v0.3.5 async@v0.4.0; do
+    # crypto@v0.8.0 après tls (tls/web installent sinon la dernière crypto).
+    for p in net-http@v0.26.1 tls@v0.3.5 async@v0.4.0 crypto@v0.8.0; do
         amc package add "github.com/amalgame-lang/amalgame-${p}" >/dev/null 2>&1 || exit 1
     done
 )

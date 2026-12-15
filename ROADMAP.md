@@ -12,6 +12,16 @@
 **Aucune migration** : interface seule (serveur et base identiques à la
 v3.0.44). Installation par-dessus la précédente, sans perte de données.
 
+Livraison : la première construction (CI et Release) s'est arrêtée sur la
+vérification du verrou. amalgame-crypto v0.9.0 venait de paraître ; `tls`
+et `web` installent « la dernière crypto compatible » et remplaçaient la
+v0.8.0 épinglée. `crypto@v0.8.0` est désormais ré-ajoutée en dernier dans
+`ci.yml`, `release.yml` (dont la première entrée, v0.7.0, est alignée sur
+le verrou) et `build-ci.sh`, comme net-http / tls / async. Vérifié sur le
+poste : résolution de release.yml sur une copie du verrou → identique ;
+serveur compilé (crypto v0.8.0 f9447d02, même binaire que la v3.0.44). Tag
+v3.0.45 déplacé sur ce commit (aucun installeur n'avait été produit).
+
 ### Saisie des résultats au PC : plus de table validée à 0/0/0/0
 
 Retour du 2026-12-10 (soirée en v3.0.44, saisie « une case par joueur ») :

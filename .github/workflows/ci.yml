@@ -69,7 +69,10 @@ jobs:
           # tls v0.3.3, versions PRÉ-port-Windows. amalgame.lock étant clé par
           # nom, `add web` rétrograde ces entrées. On les ré-ajoute EN DERNIER,
           # comme release.yml, pour que le lock garde les versions portées.
-          for p in net-http@v0.26.1 tls@v0.3.5 async@v0.4.0; do
+          # crypto@v0.8.0 après tls : tls et web installent sinon la dernière
+          # crypto compatible (v0.9.0 depuis décembre 2026) à la place de la
+          # version épinglée.
+          for p in net-http@v0.26.1 tls@v0.3.5 async@v0.4.0 crypto@v0.8.0; do
             amc package add "github.com/amalgame-lang/amalgame-${p}"
           done
 
