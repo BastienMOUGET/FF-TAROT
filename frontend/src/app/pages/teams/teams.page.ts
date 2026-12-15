@@ -168,6 +168,30 @@ import { DrawnSeat, Orientation, drawSeats } from './seat-draw';
             </span>
           </div>
 
+          <!-- Pointés ce soir, dans l'ordre d'arrivée (scan ou case cochée) :
+               on voit d'un coup d'œil qui est là avant le tirage, sans faire
+               défiler toute la liste (demande du 2026-12-10). -->
+          @if (!recomposing() && pointedPlayers().length > 0) {
+            <div class="pointed">
+              <div class="pointed-head">
+                <mat-icon>how_to_reg</mat-icon>
+                Pointés ce soir ({{ pointedPlayers().length }})
+                <span class="pointed-sub">— dans l'ordre d'arrivée ; la croix retire le joueur</span>
+              </div>
+              <div class="pointed-list">
+                @for (p of pointedPlayers(); track p.id; let i = $index) {
+                  <span class="pointed-chip" [class.last]="i === pointedPlayers().length - 1">
+                    <b>{{ i + 1 }}.</b> {{ p.name }} {{ p.firstname }}
+                    <button type="button" class="pointed-x" (click)="toggleDraw(p.id)"
+                            [attr.aria-label]="'Retirer ' + p.name + ' ' + p.firstname" [title]="'Retirer ' + p.name + ' ' + p.firstname">
+                      <mat-icon>close</mat-icon>
+                    </button>
+                  </span>
+                }
+              </div>
+            </div>
+          }
+
           <div class="draw-list">
             @for (p of filteredAvailablePlayers(); track p.id) {
               <div class="draw-row">
@@ -422,6 +446,16 @@ import { DrawnSeat, Orientation, drawSeats } from './seat-draw';
     .draw-toolbar .spacer { flex: 1 1 auto; }
     .draw-count { color: #757575; font-size: 0.9em; }
     .draw-count.warn { color: #c62828; }
+    .pointed { margin: 4px 0 12px; padding: 10px 12px; border-radius: 10px; background: #eef6ee; border: 1px solid #c8e6c9; }
+    .pointed-head { display: flex; align-items: center; gap: 6px; font-weight: 600; color: #1b5e20; margin-bottom: 8px; }
+    .pointed-sub { font-weight: 400; font-size: 0.85em; color: #5b6478; }
+    .pointed-list { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pointed-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 2px 2px 10px; border-radius: 14px; background: #fff; border: 1px solid #c8e6c9; font-size: 0.9em; }
+    .pointed-chip.last { border-color: #2e7d32; box-shadow: 0 0 0 1px #2e7d32; }
+    .pointed-chip b { color: #2e7d32; }
+    .pointed-x { display: inline-flex; border: none; background: none; padding: 2px; border-radius: 50%; cursor: pointer; color: #6b7487; }
+    .pointed-x:hover { background: #fdecea; color: #c62828; }
+    .pointed-x mat-icon { font-size: 16px; width: 16px; height: 16px; }
     .draw-list {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
@@ -549,6 +583,12 @@ export class TeamsPage implements OnInit {
     );
   });
   drawCount = computed(() => this.drawSelection().size);
+  // Pointés, dans l'ordre d'arrivée : un Set garde l'ordre d'insertion, et
+  // il est enregistré dans cet ordre (persistDraw / restauration).
+  pointedPlayers = computed(() => {
+    const byId = new Map(this.players().map((p) => [p.id, p]));
+    return [...this.drawSelection()].map((id) => byId.get(id)).filter((p): p is Player => !!p);
+  });
   // En « refaire les tables » : qui entre et qui sort par rapport aux inscrits.
   redrawAdded = computed(() =>
     this.recomposing()

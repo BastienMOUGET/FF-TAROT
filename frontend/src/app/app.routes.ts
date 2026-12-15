@@ -16,6 +16,12 @@ export const routes: Routes = [
       import('./pages/table-entry/table-entry.page').then((m) => m.TableEntryPage),
   },
   {
+    // Test du réseau depuis un téléphone (QR code « Test »), sans compte.
+    path: 'test-telephone',
+    loadComponent: () =>
+      import('./pages/phone-test/phone-test.page').then((m) => m.PhoneTestPage),
+  },
+  {
     path: '',
     canActivate: [authGuard],
     loadComponent: () =>

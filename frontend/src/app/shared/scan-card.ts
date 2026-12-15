@@ -1,4 +1,4 @@
-import { Component, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, HostListener, inject, input, output, signal, viewChild } from '@angular/core';
 
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -11,6 +11,23 @@ import { ApiService } from '../core/api.service';
 // (« 0123456 » et « 123456 » sont le même numéro).
 export function licenceKey(v: string | null | undefined): string {
   return (v ?? '').replace(/\D/g, '').replace(/^0+/, '');
+}
+
+// Un lecteur réglé en clavier américain (QWERTY) branché sur un Windows
+// français (AZERTY) « tape » la rangée des chiffres sans Majuscule : 1022046
+// arrive en « &àééà'- » (retour du 2026-12-15). Ces caractères sont remis
+// en chiffres. Seulement pour un passage de carte sans aucun chiffre.
+const AZERTY_DIGITS: Record<string, string> = {
+  '&': '1', 'é': '2', '"': '3', "'": '4', '(': '5', '-': '6', 'è': '7', '_': '8', 'ç': '9', 'à': '0',
+};
+export function scanDigits(raw: string): string {
+  const s = (raw ?? '').trim();
+  if (/\d/.test(s)) return s;
+  return [...s].map((c) => AZERTY_DIGITS[c] ?? c).join('');
+}
+// Caractère possible d'un numéro lu (chiffre, ou chiffre « AZERTY »).
+export function isScanChar(c: string): boolean {
+  return /^\d$/.test(c) || c in AZERTY_DIGITS;
 }
 
 // Champ « Scanner une carte » (option Administration › Paramètres) : un
@@ -69,7 +86,55 @@ export class ScanCard {
     this.message.set({ ok, text, n: ++this.reads });
   }
 
+  // Lecteur de cartes où que soit le curseur : un lecteur tape très vite
+  // (quelques millisecondes entre deux touches, seuil 80 ms) puis Entrée. Une telle
+  // rafale de chiffres saisie dans une autre case (« Filtrer »…) est
+  // retirée de cette case et traitée comme un passage de carte. Une saisie
+  // à la main, bien plus lente, n'est jamais concernée. Rien n'est capté
+  // quand une fenêtre (fiche de joueur…) est ouverte.
+  private burst: { chars: string; last: number; target: EventTarget | null; before: string } | null = null;
+  @HostListener('document:keydown', ['$event'])
+  onDocKey(ev: KeyboardEvent): void {
+    const box = this.box()?.nativeElement;
+    if (!box || ev.target === box || document.querySelector('mat-dialog-container')) {
+      this.burst = null;
+      return;
+    }
+    // Heure d'arrivée de la touche (et non de son traitement) : sur un PC
+    // chargé, la page peut traiter les frappes en retard ; l'écart entre
+    // deux frappes du lecteur reste, lui, de quelques millisecondes.
+    const now = ev.timeStamp || performance.now();
+    if (ev.key === 'Enter') {
+      const b = this.burst;
+      this.burst = null;
+      if (b && b.chars.length >= 5 && now - b.last < 200) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        // La case qui a reçu la rafale retrouve son contenu d'avant.
+        const t = b.target as HTMLInputElement | null;
+        if (t && 'value' in t && t !== box) {
+          t.value = b.before;
+          t.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        this.read(b.chars);
+      }
+      return;
+    }
+    if (ev.key.length !== 1 || !isScanChar(ev.key) || ev.ctrlKey || ev.altKey || ev.metaKey) {
+      this.burst = null;
+      return;
+    }
+    const t = ev.target as HTMLInputElement | null;
+    if (this.burst && now - this.burst.last < 80 && this.burst.target === ev.target) {
+      this.burst.chars += ev.key;
+      this.burst.last = now;
+    } else {
+      this.burst = { chars: ev.key, last: now, target: ev.target, before: t && 'value' in t ? t.value : '' };
+    }
+  }
+
   read(raw: string): void {
+    raw = scanDigits(raw);
     const key = licenceKey(raw);
     if (!key) return;
     const num = raw.trim();

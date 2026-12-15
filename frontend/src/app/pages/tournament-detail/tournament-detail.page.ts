@@ -164,7 +164,17 @@ export class SubTournamentDialog implements OnInit {
     } @else if (tournament(); as t) {
       <mat-card class="head">
         <mat-card-header>
-          <mat-card-title>Challenge {{ t.name }}</mat-card-title>
+          @if (renaming()) {
+            <!-- Nom du Challenge modifiable (demande du 2026-12-10). -->
+            <div class="rename">
+              <input #rn class="rename-input" [value]="t.name" maxlength="150" aria-label="Nom du Challenge"
+                     (keydown.enter)="saveName(t, rn.value)" (keydown.escape)="renaming.set(false)" />
+              <button mat-flat-button color="primary" type="button" (click)="saveName(t, rn.value)">Enregistrer</button>
+              <button mat-button type="button" (click)="renaming.set(false)">Annuler</button>
+            </div>
+          } @else {
+            <mat-card-title>Challenge {{ t.name }}</mat-card-title>
+          }
           <mat-card-subtitle>
             {{ t.code }} ·
             @if (t.date) {
@@ -184,6 +194,11 @@ export class SubTournamentDialog implements OnInit {
              confirmation ; plus d'ajout, d'import ni de retrait de tournoi. -->
         @if (auth.isAdmin()) {
           <mat-card-actions align="end">
+            @if (!renaming()) {
+              <button mat-stroked-button (click)="startRename()">
+                <mat-icon>edit</mat-icon> Modifier le nom
+              </button>
+            }
             @if (isClosed(t)) {
               <button mat-stroked-button (click)="reopen(t)">
                 <mat-icon>lock_open</mat-icon> Rouvrir le Challenge
@@ -487,6 +502,8 @@ export class SubTournamentDialog implements OnInit {
     .sub-open { display: flex; align-items: center; color: #1976d2; font-size: 0.9em; }
     .challenge-card mat-card-content { display: flex; flex-direction: column; gap: 12px; }
     .head-logo { margin-right: 12px; }
+    .rename { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+    .rename-input { font: inherit; font-size: 1.25em; padding: 6px 10px; border: 1px solid #90a4c8; border-radius: 6px; min-width: 320px; }
     .table-wrap { overflow-x: auto; }
     .challenge-table { border-collapse: collapse; white-space: nowrap; font-size: 0.92em; }
     .challenge-table th, .challenge-table td {
@@ -639,6 +656,37 @@ export class TournamentDetailPage implements OnInit {
         this.challengeLoading.set(false);
       },
       error: () => this.challengeLoading.set(false),
+    });
+  }
+
+  // Nom du Challenge : modifiable par l'administrateur, même clôturé (le
+  // nom ne change aucun résultat). Le reste de la fiche est renvoyé tel quel.
+  renaming = signal(false);
+  startRename(): void {
+    this.renaming.set(true);
+    setTimeout(() => {
+      const el = document.querySelector<HTMLInputElement>('.rename-input');
+      el?.focus();
+      el?.select();
+    });
+  }
+  saveName(t: Tournament, value: string): void {
+    const name = value.replace(/\s+/g, ' ').trim();
+    if (!name) {
+      this.snack.open('Le nom ne peut pas être vide', 'Fermer', { duration: 3000 });
+      return;
+    }
+    if (name === t.name) {
+      this.renaming.set(false);
+      return;
+    }
+    this.api.updateTournament(t.id, { ...t, name }).subscribe({
+      next: (updated) => {
+        this.tournament.set(updated);
+        this.renaming.set(false);
+        this.snack.open('Nom du Challenge enregistré', 'Fermer', { duration: 2500 });
+      },
+      error: (err) => this.snack.open(err?.error?.error || 'Enregistrement impossible', 'Fermer', { duration: 4000 }),
     });
   }
 

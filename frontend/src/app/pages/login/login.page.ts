@@ -3,6 +3,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { ErrorStateMatcher } from '@angular/material/core';
 import { MatInputModule } from '@angular/material/input';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -12,8 +13,15 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { AuthService } from '../../core/auth.service';
 import { environment } from '../../../environments/environment';
 
+// Cases jamais en rouge : vides au départ, elles le devenaient dès qu'on
+// les touchait (champs obligatoires), comme une erreur — sur téléphone
+// surtout (retour du 2026-12-15). Le bouton reste grisé tant qu'elles
+// sont vides, et un échec de connexion s'affiche en clair dessous.
+const NEVER_RED: ErrorStateMatcher = { isErrorState: () => false };
+
 @Component({
   selector: 'app-login-page',
+  providers: [{ provide: ErrorStateMatcher, useValue: NEVER_RED }],
   imports: [
     ReactiveFormsModule,
     MatFormFieldModule,
@@ -35,7 +43,10 @@ import { environment } from '../../../environments/environment';
           <form [formGroup]="form" (ngSubmit)="submit()">
             <mat-form-field appearance="outline" class="full-width">
               <mat-label>Identifiant</mat-label>
-              <input matInput formControlName="username" autocomplete="username" />
+              <!-- Téléphone : pas de majuscule ni de correction automatiques
+                   sur l'identifiant. -->
+              <input matInput formControlName="username" autocomplete="username"
+                     autocapitalize="none" autocorrect="off" spellcheck="false" />
             </mat-form-field>
             <mat-form-field appearance="outline" class="full-width">
               <mat-label>Mot de passe</mat-label>

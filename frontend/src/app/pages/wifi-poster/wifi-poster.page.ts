@@ -42,9 +42,9 @@ import { QrCode } from '../../shared/qr-code';
           <div class="num">2</div>
           <div class="body">
             <h2>Vérifiez</h2>
-            <p>Scannez ce code : la Notice de PABB90 doit s'ouvrir.</p>
+            <p>Scannez ce code : « Ce téléphone joint bien le PC » doit s'afficher.</p>
           </div>
-          <app-qr-code [value]="settings.phoneBaseUrl() + '/aide'" [size]="160" />
+          <app-qr-code [value]="settings.phoneBaseUrl() + '/test-telephone'" [size]="160" />
         </div>
         <div class="step">
           <div class="num">3</div>

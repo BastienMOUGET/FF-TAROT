@@ -538,8 +538,8 @@ import { UserDialog } from './dialogs/user-dialog';
                   }
                 </div>
                 <div class="phone-test">
-                  <app-qr-code [value]="appSettings.phoneBaseUrl() + '/aide'" [size]="96" />
-                  <span>Test : un téléphone qui scanne ce code doit ouvrir la Notice. Sinon, vérifiez le Wi-Fi et l'adresse ci-dessus.</span>
+                  <app-qr-code [value]="appSettings.phoneBaseUrl() + '/test-telephone'" [size]="96" />
+                  <span>Test : un téléphone qui scanne ce code doit afficher « Ce téléphone joint bien le PC ». Sinon, vérifiez le Wi-Fi et l'adresse ci-dessus.</span>
                 </div>
               </div>
             }

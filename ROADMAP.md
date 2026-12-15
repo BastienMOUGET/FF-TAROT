@@ -7,6 +7,186 @@
 
 ---
 
+## ✅ v3.0.45 — Saisie au PC sans table à 0, « Pointés ce soir », lecteur de cartes AZERTY, QR codes éloignés *(livré, 2026-12-15)*
+
+**Aucune migration** : interface seule (serveur et base identiques à la
+v3.0.44). Installation par-dessus la précédente, sans perte de données.
+
+### Saisie des résultats au PC : plus de table validée à 0/0/0/0
+
+Retour du 2026-12-10 (soirée en v3.0.44, saisie « une case par joueur ») :
+des tables apparaissaient avec leurs 4 cases à 0, et le passage d'une case
+à l'autre semblait ne pas marcher. Cause, reproduite : une case vide
+comptait pour 0. « 0 » puis Entrée dans Nord, les autres cases vides,
+donnait une somme nulle : la page proposait d'enregistrer (« 4 score(s) à
+0… ») et une seconde Entrée validait la table à 0/0/0/0. Même piège après
+une validation : le curseur revenait sur Nord de la table validée, et le
+premier score de la table suivante, tapé là, l'écrasait et la revalidait.
+Comportements anciens (retours terrain n°9 à 14), pas propres à la
+v3.0.44.
+
+- Une table (ou une donne) ne s'enregistre que si chaque joueur a son
+  score, saisi ou calculé ; une case vide ne vaut plus 0.
+- Après une validation par Entrée, la page passe d'elle-même à la table
+  suivante non validée (la dernière reste affichée, avec le lien vers le
+  classement de la manche).
+- Table déjà validée, rouverte pour corriger : Entrée passe d'une case à
+  l'autre sans rien enregistrer (de même, changer le preneur en mode
+  donne par donne) ; « Enregistrer les corrections » enregistre. Texte
+  d'aide de la page mis à jour.
+
+#### Vérifié
+
+Reproduction avant correction : « 0 » + Entrée + Entrée → table validée
+N0 S0 E0 O0. Après (20 contrôles) : « 0 » + Entrée sans question ni
+enregistrement, curseur N → S → E, bouton grisé tant qu'une case est vide,
+vrais zéros (0 / 0 / 10 / −10) enregistrés après la question, passage
+automatique table 1 → 2 → 3, dernière table conservée avec le lien du
+classement, correction d'une table validée sans enregistrement par Entrée
+puis par le bouton, mode donne par donne (6 donnes, validation, table
+suivante ; preneur changé sur une table validée sans enregistrement).
+Tests téléphone, équipes, v3.0.42 et scan rejoués sans écart.
+
+### « Pointés ce soir »
+
+Demande du 2026-12-10 (questions sur le scan des cartes). Sur « Joueurs
+présents », un encadré liste les joueurs pointés dans l'ordre d'arrivée
+(scan ou case cochée), numérotés, le dernier mis en évidence ; une croix
+retire un joueur (décoché dans la liste). La liste complète n'a plus à
+être parcourue pour vérifier qui est là avant le tirage. Gardé avec le
+pointage (même ordre après rechargement), indépendant du filtre de la
+liste ; disparaît après le tirage. Notice complétée (le scan ne fait que
+pointer, rien n'est inscrit avant « Tirer au sort »).
+
+#### Vérifié
+
+10 contrôles : pas d'encadré sans pointage ; 3 scans dans l'ordre
+d'arrivée (pas alphabétique) ; dernier mis en évidence ; case cochée
+ajoutée à la suite ; compteur cohérent ; croix (retiré, décoché,
+numéros recalés) ; joueur rescanné remis en dernier ; ordre gardé après
+rechargement ; filtre sans effet sur l'encadré ; encadré absent après le
+tirage. Tests scan, v3.0.42, équipes et saisie au PC rejoués sans écart.
+
+### Lecteur de cartes réglé en QWERTY, curseur ailleurs que dans le champ
+
+Retour du 2026-12-15 : la carte du club (licence 1022046) écrivait
+« &àééà'- » dans la case « Filtrer », et aucun joueur n'était coché.
+Deux causes : le lecteur se comporte en clavier américain (QWERTY) sur un
+Windows français (AZERTY), il « tape » donc la rangée des chiffres sans
+Majuscule (& é " ' ( - è _ ç à) ; et le curseur était dans « Filtrer ».
+
+- Un numéro lu sans aucun chiffre est remis en chiffres
+  (`scanDigits`, « &àééà'- » → 1022046) ; un numéro saisi avec des
+  chiffres n'est pas touché (« 12-34 » reste tel quel).
+- La carte est reconnue où que soit le curseur (`app-scan-card`, écoute
+  du clavier de la page) : une rafale d'au moins 5 chiffres (ou chiffres
+  « AZERTY ») à moins de 60 ms d'intervalle, terminée par Entrée, est
+  traitée comme un passage de carte ; la case qui l'a reçue (« Filtrer »)
+  retrouve son contenu d'avant. Une saisie à la main, plus lente, ou des
+  lettres, ne sont jamais captées ; rien n'est capté quand une fiche est
+  ouverte. Vaut pour « Joueurs présents » et « Équipes ». Notice
+  complétée.
+- Robustesse sur un PC chargé (constaté avant livraison : le test passait
+  seul mais échouait juste après les tests unitaires, la page traitant les
+  frappes en retard) : l'écart entre frappes est mesuré à l'arrivée de la
+  touche (`event.timeStamp`), seuil 80 ms. Repassé 3 fois sur 3, dont 2
+  pendant les tests unitaires et une compilation.
+
+#### Vérifié
+
+Tests unitaires (3) : conversion AZERTY, numéro en chiffres inchangé,
+caractères reconnus. Écran (10 contrôles, frappes réelles à 4 ms) : carte
+« AZERTY » dans Filtrer (joueur coché, Filtrer vidé, message), Filtrer
+« MOU » conservé, curseur hors des cases, champ de scan en AZERTY, saisie
+lente et lettres rapides restées dans Filtrer, carte inconnue (fiche avec
+le bon numéro), rien de capté fiche ouverte. Tests scan, « Pointés ce
+soir », v3.0.42 et équipes rejoués.
+
+### QR codes éloignés, page de test publique, connexion sur téléphone
+
+Retours du 2026-12-15 (essai au club avec un téléphone) :
+
+- **Feuille de marque** : les QR codes « 1 · Wi-Fi » et « 2 · Saisie »,
+  côte à côte (6 px), faisaient lire l'un pour l'autre. « 1 · Wi-Fi » passe
+  à gauche de l'en-tête, avant le titre ; « 2 · Saisie » reste à droite,
+  après Manche / Table : environ 800 px d'écart sur 934. La feuille garde
+  ses 8 donnes.
+- **QR code de test** (Paramètres et affichette Wi-Fi) : il visait la
+  Notice, réservée aux personnes connectées ; le téléphone tombait sur la
+  page de connexion. Il vise désormais une page publique
+  (`/test-telephone`) : « Ce téléphone joint bien le PC ».
+- **Page de connexion** : les cases vides passaient au rouge dès qu'on
+  les touchait (champs obligatoires) ; elles restent neutres (le bouton
+  est grisé tant qu'elles sont vides, un échec s'affiche en clair).
+  Identifiant sans majuscule ni correction automatiques. Le clavier
+  QWERTY du mot de passe vient du téléphone (clavier sécurisé de certains
+  claviers Android pour les mots de passe), pas de la page.
+
+#### Vérifié
+
+9 contrôles : page de test ouverte sans connexion sur téléphone ; cases
+touchées puis vides sans rouge ; bouton grisé ; attributs de
+l'identifiant ; mauvais mot de passe (message, cases neutres) puis
+connexion ; QR de test de l'Administration et de l'affichette vers
+`/test-telephone` ; QR Wi-Fi à gauche et Saisie à droite (écart 796 px).
+Test Wi-Fi (12 contrôles, dont 6 et 8 donnes par demi-page) rejoué.
+
+### Modifier le nom d'un Challenge
+
+Demande du 2026-12-10. Bouton « Modifier le nom » sur la page du Challenge
+(administrateur) : le nom se corrige dans l'en-tête (Entrée enregistre,
+Échap annule, nom vide refusé, espaces superflus retirés). La fiche est
+renvoyée telle quelle (`PUT /api/tournaments/:id`, comme le choix du mode
+de classement) : code, date, club, mode, statut et tournois inchangés. Un
+Challenge clôturé peut être renommé et reste clôturé. Notice complétée.
+Sans migration.
+
+#### Vérifié
+
+10 contrôles : bouton présent, champ prérempli et sélectionné, Échap sans
+effet, nom vide refusé, enregistrement par Entrée, reste de la fiche
+inchangé (code, date, club, mode, statut, nature), titre à jour, tournois
+conservés, liste des Challenges à jour, Challenge clôturé renommé et
+toujours clôturé. Tests v3.0.42 (clôture) et PCN rejoués sans écart.
+
+#### Vérifié avant livraison
+
+Tests unitaires (38, dont lecture des cartes, groupe, soirée, donne,
+barème) ; 19 tests de bout en bout rejoués sur l'interface définitive
+(saisie au PC, pointés, lecteur AZERTY, renommage, QR / test / connexion,
+Wi-Fi, scan, v3.0.42, téléphone, deux téléphones, équipes, coordonnées,
+saisons, PCN, affichette, import .vcf, groupe, marqueur, soirée) : aucun
+échec.
+
+### Marqueur : joueurs du groupe importés d'une fiche de contacts (.vcf)
+
+Demande du 2026-12-10 : choisir les joueurs à inviter dans les contacts du
+téléphone, en cochant. Le sélecteur de contacts d'Android (déjà présent)
+n'existe que dans Chrome sur Android et seulement en https ; Safari ne le
+permet pas aux pages web, et le réglage de Chrome qui l'ouvrait à une
+adresse locale de test n'existe plus (Chrome 158). Ajout : « Importer des
+contacts (fichier .vcf) » — sur iPhone, Contacts › un ou plusieurs
+contacts › Partager › Enregistrer dans Fichiers ; tout téléphone qui
+exporte ses contacts convient. Les contacts lus sont proposés à cocher
+(tout cocher / tout décocher) : déjà dans le groupe ou en double dans le
+fichier, grisés ; le portable est préféré au fixe ; « Ajouter (n) ».
+Lecture des fiches iPhone (vCard 3.0, groupes `item1.`), Android récent et
+ancien (vCard 2.1, accents en quoted-printable, lignes repliées), `FN` ou
+à défaut `N`. Logique dans `shared/groupe.ts` (`parseVcf`, test ajouté).
+
+#### Vérifié
+
+Test unitaire (fiches iPhone, ancien Android, fiche sans nom ignorée,
+caractères échappés, numéro `tel:`). Écran (16 contrôles, téléphone
+iPhone simulé) : bouton visible, fichier sans fiche signalé, 5 contacts
+lus, déjà dans le groupe et en double grisés avec leur motif, portable
+retenu plutôt que le fixe, accents de l'ancien Android, « pas de
+portable », compteur, décocher, ajout, WhatsApp au format international,
+réimport (seuls les nouveaux cochables), Annuler, 390 px sans défilement
+horizontal. Tests groupe, marqueur et soirée rejoués sans écart.
+
+---
+
 ## ✅ v3.0.44 — Saisie d'une donne dans l'ordre du jeu, QR code Wi-Fi, coordonnées des joueurs, serveur robuste aux téléphones déconnectés *(livré, 2026-12-08)*
 
 ### Saisie d'une donne dans l'ordre du jeu, donnes corrigeables ; marqueur autonome

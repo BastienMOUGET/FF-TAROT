@@ -66,6 +66,13 @@ import { RouteSheet, RouteSheetSeat, Seat } from '../../core/api.types';
           @for (t of r.tables; track t.table_number) {
             <section class="sheet">
               <header>
+                <!-- 1 : rejoindre le Wi-Fi de la salle (s'il est réglé), à
+                     gauche ; 2 : ouvrir la saisie de cette table, à droite.
+                     Côte à côte, l'appareil photo lisait souvent l'un pour
+                     l'autre (retour du 2026-12-15) : le titre les sépare. -->
+                @if (phoneLink(r.round_number, t.table_number) && settings.wifiQr()) {
+                  <span class="qr-fig qr-wifi"><app-qr-code [value]="settings.wifiQr()!" [size]="52" /><span class="qr-cap">1 · Wi-Fi</span></span>
+                }
                 <div class="title">{{ s.tournament.name }} — {{ s.sub_tournament.label }}</div>
                 <div class="where">
                   <span class="big">Manche {{ r.round_number }}</span>
@@ -73,14 +80,7 @@ import { RouteSheet, RouteSheetSeat, Seat } from '../../core/api.types';
                   <!-- Saisie sur téléphone (option, migration 015) : la table
                        scanne ce code pour saisir ses donnes. -->
                   @if (phoneLink(r.round_number, t.table_number); as url) {
-                    <!-- 1 : rejoindre le Wi-Fi de la salle (s'il est réglé),
-                         2 : ouvrir la saisie de cette table. -->
-                    <span class="qrs">
-                      @if (settings.wifiQr(); as wifi) {
-                        <span class="qr-fig"><app-qr-code [value]="wifi" [size]="52" /><span class="qr-cap">1 · Wi-Fi</span></span>
-                      }
-                      <span class="qr-fig"><app-qr-code [value]="url" [size]="52" /><span class="qr-cap">{{ settings.wifiQr() ? '2 · Saisie' : 'Saisie' }}</span></span>
-                    </span>
+                    <span class="qr-fig qr-entry"><app-qr-code [value]="url" [size]="52" /><span class="qr-cap">{{ settings.wifiQr() ? '2 · Saisie' : 'Saisie' }}</span></span>
                   }
                 </div>
               </header>
@@ -161,8 +161,10 @@ import { RouteSheet, RouteSheetSeat, Seat } from '../../core/api.types';
     header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
     .title { font-size: 1em; color: #424242; }
     .where { display: flex; gap: 20px; align-items: center; }
-    .qrs { display: inline-flex; gap: 6px; margin: -10px 0 2px 4px; }
     .qr-fig { display: inline-flex; flex-direction: column; align-items: center; }
+    .qr-entry { margin: -10px 0 2px 4px; }
+    .qr-wifi { margin: -10px 14px 2px 0; align-self: flex-start; }
+    header .title { flex: 1; }
     .qr-cap { font-size: 7pt; line-height: 1; color: #424242; margin-top: 1px; white-space: nowrap; }
     .big { font-size: 1.4em; font-weight: 700; }
     table { width: 100%; border-collapse: collapse; }

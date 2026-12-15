@@ -351,12 +351,26 @@ import { environment } from '../../../environments/environment';
           « Joueurs présents » et « Équipes » : passer la carte (code de 7
           chiffres des cartes FFT, ou numéro propre au club) coche le joueur ;
           un numéro inconnu ouvre la fiche de création, numéro déjà rempli.
+          Inutile de cliquer d'abord dans « Scanner une carte » : la carte est
+          reconnue où que soit le curseur, même dans « Filtrer ». Un lecteur
+          réglé en clavier américain, qui écrit « &àééà'- » au lieu de
+          1022046, est aussi compris.
+          Le scan ne fait que pointer : rien n'est inscrit avant « Tirer au
+          sort ». L'encadré « Pointés ce soir » liste les joueurs pointés
+          dans l'ordre d'arrivée (scan ou case cochée), le dernier mis en
+          évidence ; la croix retire un joueur.
           Une carte passée deux fois est signalée en orange (« déjà
           pointé(e) », « déjà inscrit(e) », « déjà dans une équipe ») sans
           rien changer. Si le joueur d'une carte inconnue existe déjà dans la
           liste (fiche créée sans numéro), taper son nom propose « Rattacher
           la carte à cette fiche » : pas de seconde fiche. Un numéro déjà
           attribué à un autre joueur est refusé.
+        </p>
+        <p>
+          <strong>Renommer un Challenge</strong> — bouton « Modifier le nom »
+          sur sa page (administrateur) ; Entrée enregistre, Échap annule. Le
+          reste du Challenge, ses tournois et ses classements ne changent
+          pas ; un Challenge clôturé peut aussi être renommé.
         </p>
         <p>
           <strong>Clôturer un Challenge</strong> — quand il est terminé,

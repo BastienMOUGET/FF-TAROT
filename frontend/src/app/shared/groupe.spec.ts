@@ -1,4 +1,4 @@
-import { emptyGroup, groupFile, intlPhone, inviteText, parseGroupFile, planLabel, smsLink, tablePlan, waLink } from './groupe';
+import { emptyGroup, groupFile, intlPhone, inviteText, parseGroupFile, parseVcf, planLabel, smsLink, tablePlan, waLink } from './groupe';
 
 describe('groupe de joueurs du marqueur', () => {
   it('numéros au format international', () => {
@@ -45,6 +45,31 @@ describe('groupe de joueurs du marqueur', () => {
     expect(waLink('a b', '33612345678')).toBe('https://wa.me/33612345678?text=a%20b');
     expect(waLink('é')).toBe('https://wa.me/?text=%C3%A9');
     expect(smsLink(['0612345678', '0698765432'], 'x y')).toBe('sms:0612345678,0698765432?&body=x%20y');
+  });
+
+  it('fiches de contacts .vcf (iPhone, Android, anciens exports)', () => {
+    const iphone = [
+      'BEGIN:VCARD', 'VERSION:3.0', 'N:Martin;Élodie;;;', 'FN:Élodie Martin',
+      'item1.TEL;type=HOME;type=VOICE;type=pref:03 84 00 00 00', 'item2.TEL;type=CELL;type=VOICE:06 12 34 56 78', 'END:VCARD',
+      'BEGIN:VCARD', 'VERSION:3.0', 'N:Dupont;Jean;;;', 'FN:Jean Dupont', 'TEL;type=CELL:+33 6 98 76 54 32', 'END:VCARD',
+    ].join('\r\n');
+    expect(parseVcf(iphone)).toEqual([
+      { name: 'Élodie Martin', phone: '06 12 34 56 78' },
+      { name: 'Jean Dupont', phone: '+33 6 98 76 54 32' },
+    ]);
+    // Ancien Android : quoted-printable, nom seulement dans N, ligne repliée
+    const android = [
+      'BEGIN:VCARD', 'VERSION:2.1', 'N;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:L=C3=A9ger;Andr=C3=A9;;;',
+      'TEL;CELL:0611', ' 223344', 'END:VCARD',
+      'BEGIN:VCARD', 'VERSION:4.0', 'FN:Sans numéro', 'END:VCARD',
+      'BEGIN:VCARD', 'VERSION:4.0', 'TEL:0600000000', 'END:VCARD',
+    ].join('\n');
+    expect(parseVcf(android)).toEqual([
+      { name: 'André Léger', phone: '0611223344' },
+      { name: 'Sans numéro', phone: '' },
+    ]);
+    expect(parseVcf('pas un vcf')).toEqual([]);
+    expect(parseVcf('BEGIN:VCARD\nFN:A\\, B\nTEL;VALUE=uri:tel:+33612345678\nEND:VCARD')).toEqual([{ name: 'A, B', phone: '+33612345678' }]);
   });
 
   it('fichier de sauvegarde : aller-retour, fichier invalide refusé', () => {

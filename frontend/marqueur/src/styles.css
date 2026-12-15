@@ -126,6 +126,16 @@ textarea.field { resize: vertical; font-size: 1em; }
 .pick button.dispo { border-color: #2e7d32; }
 .pick button.on { background: #1565c0; border-color: #1565c0; color: #fff; font-weight: 600; }
 
+/* Import de fiches de contacts (.vcf). */
+.vcf { margin-top: 10px; }
+.vcf-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.vcf-head .link { padding: 4px 0; }
+.vcf-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid #eef0f4; }
+.vcf-row input { width: 22px; height: 22px; flex: none; }
+.vcf-row.dup { opacity: 0.55; }
+.vcf-name { display: flex; flex-direction: column; min-width: 0; }
+.vcf-name .muted { font-size: 0.82em; }
+
 /* Soirée à plusieurs tables (étape 2). */
 .banner { padding: 10px 12px; border-radius: 8px; background: #fff3e0; color: #8a4b00; font-weight: 600; margin: 0 0 10px; }
 .etable .et-head { display: flex; align-items: center; justify-content: space-between; }

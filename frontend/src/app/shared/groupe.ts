@@ -93,6 +93,71 @@ export function smsLink(phones: string[], text: string): string {
   return `sms:${phones.join(',')}?&body=${encodeURIComponent(text)}`;
 }
 
+// ---------- fiches de contacts (.vcf)
+// iPhone : l'app Contacts partage un ou plusieurs contacts en fichier
+// .vcf (« Partager » › « Enregistrer dans Fichiers ») ; Android sait aussi
+// exporter ses contacts en .vcf. Le marqueur lit ces fichiers pour proposer
+// les noms à cocher : c'est l'équivalent, sur iPhone, du sélecteur de
+// contacts d'Android (que Safari ne permet pas aux pages web).
+
+export interface VcfContact {
+  name: string;
+  phone: string;
+}
+
+// Décodage « quoted-printable » (anciens exports Android, accents en =C3=A9).
+function decodeQp(s: string): string {
+  const bytes: number[] = [];
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === '=' && /^[0-9A-Fa-f]{2}$/.test(s.slice(i + 1, i + 3))) {
+      bytes.push(parseInt(s.slice(i + 1, i + 3), 16));
+      i += 2;
+    } else {
+      bytes.push(...new TextEncoder().encode(s[i]));
+    }
+  }
+  return new TextDecoder().decode(new Uint8Array(bytes));
+}
+
+function unescapeVcf(s: string): string {
+  return s.replace(/\\n/gi, ' ').replace(/\\([,;\\])/g, '$1').trim();
+}
+
+export function parseVcf(text: string): VcfContact[] {
+  // Lignes repliées (suite commençant par une espace ou une tabulation),
+  // et « =\r\n » de fin de ligne en quoted-printable.
+  const raw = (text ?? '').replace(/\r\n/g, '\n').replace(/=\n/g, '').replace(/\n[ \t]/g, '');
+  const out: VcfContact[] = [];
+  for (const card of raw.split(/BEGIN:VCARD/i).slice(1)) {
+    let fn = '';
+    let n = '';
+    const tels: { v: string; mobile: boolean }[] = [];
+    for (const line of card.split('\n')) {
+      const i = line.indexOf(':');
+      if (i < 0) continue;
+      // « item1.TEL;type=CELL » (iPhone) : on ignore le préfixe de groupe.
+      const head = line.slice(0, i).replace(/^item\d+\./i, '');
+      const params = head.split(';');
+      const key = params[0].toUpperCase();
+      let value = line.slice(i + 1);
+      if (/ENCODING=QUOTED-PRINTABLE/i.test(head)) value = decodeQp(value);
+      value = unescapeVcf(value);
+      if (key === 'FN') fn = value;
+      else if (key === 'N') {
+        const [family = '', given = ''] = value.split(';').map((x) => x.trim());
+        n = [given, family].filter((x) => x).join(' ');
+      } else if (key === 'TEL' && value) {
+        tels.push({ v: value.replace(/^tel:/i, ''), mobile: /CELL|MOBILE|IPHONE/i.test(head) });
+      }
+    }
+    const name = (fn || n).replace(/\s+/g, ' ').trim();
+    if (!name) continue;
+    const tel = tels.find((t) => t.mobile) ?? tels[0];
+    out.push({ name, phone: tel ? tel.v.trim() : '' });
+  }
+  return out;
+}
+
 // Fichier de sauvegarde du groupe (changer de téléphone, passer la main).
 export function parseGroupFile(text: string): Group | null {
   try {

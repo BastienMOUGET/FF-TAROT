@@ -144,7 +144,12 @@ interface Row {
               Un score par joueur pour toute la manche. Saisis-en
               {{ activeSeats().length - 1 }}, le dernier se calcule pour que la
               somme fasse 0. <strong>Entrée</strong> passe à la case suivante et,
-              quand la table est complète, l'enregistre et la valide.
+              quand la table est complète, l'enregistre, la valide et passe à
+              la table suivante.
+              @if (table()?.validated) {
+                Table déjà validée : Entrée passe d'une case à l'autre sans rien
+                enregistrer, « Enregistrer les corrections » enregistre.
+              }
             </p>
             @if ((table()?.hands?.length ?? 0) > 1) {
               <p class="warn">
@@ -198,8 +203,12 @@ interface Row {
               Saisis le <strong>score de la donne</strong>, coche le preneur :
               il marque trois fois ce score et les trois autres son opposé.
               <strong>Entrée</strong> passe à la donne suivante et, à la
-              dernière, enregistre et valide la table. Les cases N/S/E/O
-              restent modifiables à la main.
+              dernière, enregistre et valide la table, puis passe à la table
+              suivante. Les cases N/S/E/O restent modifiables à la main.
+              @if (table()?.validated) {
+                Table déjà validée : rien ne s'enregistre tout seul,
+                « Enregistrer les corrections » enregistre.
+              }
             </p>
             <table class="grid detail">
               <thead>
@@ -469,6 +478,7 @@ export class ScoringPage implements OnInit {
         this.api.tableResult(this.roundId(), this.tableNumber()).subscribe({
           next: (tr) => {
             this.table.set(tr);
+            this.validatedAtLoad = !!tr.validated;
             this.fillFrom(tr);
             this.loading.set(false);
             this.focusFirstField();
@@ -476,6 +486,7 @@ export class ScoringPage implements OnInit {
           error: () => {
             // Pas encore de table_result : grille vierge.
             this.table.set(null);
+            this.validatedAtLoad = false;
             this.fillFrom(null);
             this.loading.set(false);
             this.focusFirstField();
@@ -595,6 +606,15 @@ export class ScoringPage implements OnInit {
     return this.activeSeats().every((s) => row.scores[s] === '' || row.auto === s);
   }
 
+  // Ligne complète : chaque joueur a son score (saisi ou calculé). Une case
+  // vide comptait pour 0 : « 0 » puis Entrée dans Nord, cases suivantes
+  // vides, donnait une somme nulle et proposait d'enregistrer ; une seconde
+  // Entrée validait la table à 0/0/0/0 (retour du 2026-12-10 : « les 4
+  // cases préremplies de 0 »).
+  rowComplete(row: Row): boolean {
+    return this.activeSeats().every((s) => row.scores[s] !== '' && row.scores[s] !== '-');
+  }
+
   // Les Row sont mutées : le focus revient sur la première case au
   // changement de mode, d'où un sélecteur dédié pour chaque famille.
   seatFieldSelector = 'input.score:not([disabled])';
@@ -665,7 +685,7 @@ export class ScoringPage implements OnInit {
   // on enregistre et on valide sans autre geste — c'est la fin de la saisie
   // d'une table. Sinon on passe simplement à la case suivante.
   afterScore(ev: Event): void {
-    if (this.canSave() && !this.saving()) {
+    if (this.autoSaveAllowed()) {
       (ev.target as HTMLInputElement).blur();
       this.save(true);
       return;
@@ -681,7 +701,7 @@ export class ScoringPage implements OnInit {
     const idx = this.rows().indexOf(row);
     const next = idx >= 0 ? inputs[idx + 1] : null;
     const filled = this.rows().filter((r) => !this.rowEmpty(r)).length;
-    if (filled === this.rows().length && this.canSave() && !this.saving()) {
+    if (filled === this.rows().length && this.autoSaveAllowed()) {
       (ev.target as HTMLInputElement).blur();
       this.save(true);
       return;
@@ -696,7 +716,7 @@ export class ScoringPage implements OnInit {
   // table quand toutes les donnes sont remplies.
   afterDeal(ev: Event): void {
     const filled = this.rows().filter((r) => !this.rowEmpty(r)).length;
-    if (filled === this.rows().length && this.canSave() && !this.saving()) {
+    if (filled === this.rows().length && this.autoSaveAllowed()) {
       (ev.target as HTMLInputElement).blur();
       this.save(true);
       return;
@@ -719,7 +739,7 @@ export class ScoringPage implements OnInit {
     const rows = this.rows();
     const idx = rows.indexOf(row);
     const allFilled = rows.every((r) => !this.rowEmpty(r));
-    if (allFilled && this.canSave() && !this.saving()) {
+    if (allFilled && this.autoSaveAllowed()) {
       setTimeout(() => this.save(true), 80);
       return;
     }
@@ -796,11 +816,19 @@ export class ScoringPage implements OnInit {
   canSave(): boolean {
     if (this.entryMode() === 'global') {
       const r = this.globalRow();
-      return !this.rowEmpty(r) && this.rowSum(r) === 0;
+      return this.rowComplete(r) && this.rowSum(r) === 0;
     }
     const filled = this.rows().filter((r) => !this.rowEmpty(r));
-    return filled.length > 0 && filled.every((r) => this.rowSum(r) === 0);
+    return filled.length > 0 && filled.every((r) => this.rowComplete(r) && this.rowSum(r) === 0);
   }
+
+  // Table déjà validée à l'ouverture (correction) : Entrée passe d'une case
+  // à l'autre sans rien enregistrer ; seul « Enregistrer les corrections »
+  // enregistre. Sinon, en voulant aller de N à S, on enregistrait aussitôt.
+  private autoSaveAllowed(): boolean {
+    return !this.validatedAtLoad && this.canSave() && !this.saving();
+  }
+  private validatedAtLoad = false;
 
   // ---------------------------------------------------------------- sauvegarde
 
@@ -881,11 +909,19 @@ export class ScoringPage implements OnInit {
           const next = this.nextTable();
           this.snack.open(
             auto && next
-              ? `Table ${tn} validée — au suivant : table ${next}`
+              ? `Table ${tn} validée — table ${next}`
               : `Table ${tn} validée`,
             'Fermer',
             { duration: 2500 }
           );
+          // Validation par Entrée : on passe à la table suivante. Le curseur
+          // revenait sur Nord de la table validée : en tapant le premier
+          // score de la table suivante, on l'écrasait et une Entrée la
+          // revalidait avec une valeur fausse (retour du 2026-12-10).
+          if (auto && next) {
+            this.router.navigate(['/rounds', rid, 'tables', next]);
+            return;
+          }
           this.loadAll();
         },
         error: (err) => {

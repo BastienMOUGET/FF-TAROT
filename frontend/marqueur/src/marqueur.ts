@@ -6,7 +6,7 @@ import {
 } from '../../src/app/shared/donne';
 import { DonneEditor, DonnePlayer } from '../../src/app/shared/donne-editor';
 import {
-  GROUP_STORE, Group, Member, emptyGroup, groupFile, intlPhone, inviteText, newMemberId, parseGroupFile, planLabel,
+  GROUP_STORE, Group, Member, emptyGroup, groupFile, intlPhone, inviteText, newMemberId, parseGroupFile, parseVcf, planLabel,
   smsLink, waLink, dateLabel,
 } from '../../src/app/shared/groupe';
 import {
@@ -250,6 +250,41 @@ function nowTitle(): string {
           </div>
           @if (contactsApi) {
             <button type="button" class="secondary" (click)="fromContacts()">Ajouter depuis les contacts du téléphone</button>
+          }
+          <!-- Fiches de contacts (.vcf) : iPhone (Safari ne donne pas accès
+               aux contacts) et tout téléphone qui exporte ses contacts. -->
+          <label class="secondary btn file-btn">
+            Importer des contacts (fichier .vcf)
+            <input type="file" accept=".vcf,text/vcard,text/x-vcard" multiple hidden (change)="importVcf($event)" />
+          </label>
+          <p class="muted small">
+            Sur iPhone : app Contacts › touchez un contact (ou sélectionnez-en
+            plusieurs) › Partager › Enregistrer dans Fichiers, puis ce bouton.
+          </p>
+          @if (vcfPick(); as list) {
+            <div class="card vcf">
+              <div class="vcf-head">
+                <b>{{ list.length }} contact{{ list.length > 1 ? 's' : '' }} lu{{ list.length > 1 ? 's' : '' }}</b>
+                <span>
+                  <button type="button" class="link" (click)="vcfAll(true)">Tout cocher</button>
+                  ·
+                  <button type="button" class="link" (click)="vcfAll(false)">Tout décocher</button>
+                </span>
+              </div>
+              @for (c of list; track $index; let i = $index) {
+                <label class="vcf-row" [class.dup]="c.dup">
+                  <input type="checkbox" [checked]="c.on" [disabled]="c.dup" (change)="vcfToggle(i)" />
+                  <span class="vcf-name">
+                    <b>{{ c.name }}</b>
+                    <span class="muted">{{ c.dup ? c.why : (c.phone || 'pas de portable') }}</span>
+                  </span>
+                </label>
+              }
+              <div class="row-actions">
+                <button type="button" class="link" (click)="vcfPick.set(null)">Annuler</button>
+                <button type="button" class="use" [disabled]="vcfCount() === 0" (click)="vcfAdd()">Ajouter ({{ vcfCount() }})</button>
+              </div>
+            </div>
           }
           @if (groupMsg()) { <p class="muted center">{{ groupMsg() }}</p> }
 
@@ -953,6 +988,46 @@ export class Marqueur {
       /* sélection annulée */
     }
   }
+  // Fiches de contacts (.vcf) : lues, proposées à cocher, puis ajoutées.
+  vcfPick = signal<{ name: string; phone: string; on: boolean; dup: boolean; why?: string }[] | null>(null);
+  vcfCount = computed(() => (this.vcfPick() ?? []).filter((c) => c.on && !c.dup).length);
+  importVcf(ev: Event): void {
+    const input = ev.target as HTMLInputElement;
+    const files = [...(input.files ?? [])];
+    input.value = '';
+    if (files.length === 0) return;
+    Promise.all(files.map((f) => f.text())).then((texts) => {
+      const seen = new Set<string>();
+      const list = texts.flatMap((t) => parseVcf(t)).map((c) => {
+        const k = c.name.toLocaleLowerCase('fr');
+        const inGroup = this.hasName(c.name);
+        const twice = !inGroup && seen.has(k);
+        seen.add(k);
+        const dup = inGroup || twice;
+        return { ...c, on: !dup, dup, why: inGroup ? 'déjà dans le groupe' : twice ? 'en double dans le fichier' : undefined };
+      });
+      if (list.length === 0) {
+        this.vcfPick.set(null);
+        this.groupMsg.set('Aucun contact trouvé dans ce fichier (fiche de contact .vcf attendue).');
+        return;
+      }
+      this.groupMsg.set('');
+      this.vcfPick.set(list);
+    });
+  }
+  vcfToggle(i: number): void {
+    this.vcfPick.update((l) => (l ?? []).map((c, k) => (k === i ? { ...c, on: !c.on } : c)));
+  }
+  vcfAll(on: boolean): void {
+    this.vcfPick.update((l) => (l ?? []).map((c) => ({ ...c, on: c.dup ? false : on })));
+  }
+  vcfAdd(): void {
+    const chosen = (this.vcfPick() ?? []).filter((c) => c.on && !c.dup && !this.hasName(c.name));
+    this.setMembers((list) => [...list, ...chosen.map((c) => ({ id: newMemberId(), name: c.name, phone: c.phone, available: false }))]);
+    this.vcfPick.set(null);
+    this.groupMsg.set(`${chosen.length} joueur${chosen.length > 1 ? 's' : ''} ajouté${chosen.length > 1 ? 's' : ''} au groupe.`);
+  }
+
   async shareInvite(): Promise<void> {
     try {
       await navigator.share({ title: 'Soirée tarot', text: this.invite() });
