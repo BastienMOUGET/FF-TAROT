@@ -5,7 +5,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ApiService } from '../../core/api.service';
 import { TableEntry, TableEntryHand } from '../../core/api.types';
 import {
-  DonneRow, SEATS, Seat, donneComplete, donneDetail, donneFromHand, donneScore, donneSummary, emptyDonne, signed,
+  DonneRow, SEATS, Seat, donneComplete, donneDetail, donneFromHand, donneMissing, donneScore, donneSummary, emptyDonne, signed,
 } from '../../shared/donne';
 import { DonneEditor, DonnePlayer } from '../../shared/donne-editor';
 
@@ -106,7 +106,7 @@ interface Row {
 
         @if (editable()) {
           <button type="button" class="add" [disabled]="!lastComplete()" (click)="addRow()">+ Donne suivante</button>
-          <button type="button" class="validate" [disabled]="!canSubmit()" (click)="submit()">Valider la table</button>
+          <button type="button" class="validate" [class.incomplete]="!canSubmit()" (click)="submit()">Valider la table</button>
           <p class="save" [class.warn]="saveState() !== 'saved'">
             @switch (saveState()) {
               @case ('saved') { ✓ Enregistré sur le PC }
@@ -148,6 +148,8 @@ interface Row {
     .add, .validate { display: block; width: 100%; padding: 14px; font-size: 1.05em; border-radius: 10px; margin-top: 10px; border: 1px solid #1565c0; }
     .add { background: #fff; color: #1565c0; }
     .validate { background: #1565c0; color: #fff; font-weight: 700; }
+    /* Une donne commencée est incomplète : le bouton reste actif et le dit. */
+    .validate.incomplete { background: #8aa9cf; border-color: #8aa9cf; }
     button:disabled { opacity: .45; }
     .link { background: none; border: none; color: #1565c0; font-size: .95em; padding: 6px 0; }
     .link.danger { color: #c62828; }
@@ -376,19 +378,33 @@ export class TableEntryPage implements OnInit, OnDestroy {
     this.saveTimer = setTimeout(() => this.flush(), 600);
   }
 
+  // Envoi en cours, et validation demandée pendant cet envoi : elle part
+  // dès qu'il est terminé (sinon la validation, partie de l'ancienne
+  // version, était refusée comme « modifiée sur un autre téléphone »).
+  private inflight = false;
+  private submitAfterSave = false;
+
   private flush(): void {
     this.saveTimer = null;
     if (!this.editable()) return;
     this.saveState.set('saving');
+    this.inflight = true;
     this.api.saveTableEntry(this.roundId, this.table, this.token, this.hands(), this.version).subscribe({
       next: (t) => {
+        this.inflight = false;
         this.version = t.version;
         this.writeLocal();
         // Une modification faite pendant l'envoi repart avec la version à jour.
         this.saveState.set(this.saveTimer ? 'saving' : 'saved');
         if (t.status !== 'open') this.entry.set(t);
+        if (this.submitAfterSave) {
+          this.submitAfterSave = false;
+          this.sendSubmit();
+        }
       },
       error: (e: HttpErrorResponse) => {
+        this.inflight = false;
+        this.submitAfterSave = false;
         if (e.status === 409) {
           this.refresh(e.error?.error || 'Cette table a été modifiée sur un autre téléphone : vérifiez la dernière donne.', true);
         } else if (e.status === 0 || e.status >= 500) {
@@ -402,11 +418,36 @@ export class TableEntryPage implements OnInit, OnDestroy {
     });
   }
 
+  // « Valider la table » n'est plus grisé en silence : au club (retour du
+  // 2026-12-17), la 6e donne, incomplète, n'était pas partie au PC et le
+  // bouton grisé ne disait pas pourquoi. Il dit désormais ce qui manque et
+  // rouvre la donne.
   submit(): void {
-    if (!this.canSubmit()) return;
+    const rows = this.rows();
+    const pending = rows.findIndex((r) => !this.isDone(r) && !this.blank(r));
+    if (pending >= 0) {
+      const r = rows[pending];
+      this.openIndex.set(pending);
+      setTimeout(() => document.querySelectorAll('section.donne')[pending]?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+      alert(`Donne ${pending + 1} incomplète : ${r.d ? donneMissing(r.d) : 'à compléter'}.\n\nComplétez-la (ou supprimez-la si elle n'a pas été jouée), puis validez la table.`);
+      return;
+    }
+    if (!rows.some((r) => this.isDone(r))) {
+      alert('Aucune donne saisie : rien à transmettre.');
+      return;
+    }
     if (!confirm('Les quatre joueurs sont-ils d’accord avec ce résultat ?\n\nIl sera transmis à l’organisateur et ne pourra plus être modifié sur ce téléphone.')) return;
     if (this.saveTimer) clearTimeout(this.saveTimer);
     this.saveTimer = null;
+    if (this.inflight) {
+      // Un envoi est en cours : la validation part juste après.
+      this.submitAfterSave = true;
+      return;
+    }
+    this.sendSubmit();
+  }
+
+  private sendSubmit(): void {
     this.api.saveTableEntry(this.roundId, this.table, this.token, this.hands(), this.version).subscribe({
       next: () =>
         this.api.submitTableEntry(this.roundId, this.table, this.token).subscribe({

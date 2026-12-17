@@ -1,4 +1,4 @@
-import { DonneRow, donneDetail, donneFromHand, donneResult, donneScore, donneSummary, emptyDonne } from './donne';
+import { DonneRow, donneDetail, donneFromHand, donneMissing, donneResult, donneScore, donneSummary, emptyDonne, takerPoints } from './donne';
 
 const row = (p: Partial<DonneRow>): DonneRow => ({ ...emptyDonne(), ...p });
 
@@ -20,6 +20,26 @@ describe('donne (saisie A à E)', () => {
   it('« fait de 0 » possible, « chuté de 0 » impossible', () => {
     expect(donneResult(row({ taker: 'N', contract: 'prise', oudlers: 0, mode: 'gap', gap: '0' }))).toBe(25);
     expect(donneResult(row({ taker: 'N', contract: 'prise', oudlers: 0, mode: 'gap', gapMade: false, gap: '0' }))).toBeNull();
+  });
+
+  it('« fait de / chuté de » sans les bouts : même résultat qu\'avec', () => {
+    for (const o of [0, 1, 2, 3]) {
+      const avec = row({ taker: 'N', contract: 'garde', oudlers: o, mode: 'gap', gap: '10', petitAuBout: 'attack', handfulAttack: 'simple' });
+      const sans = row({ taker: 'N', contract: 'garde', mode: 'gap', gap: '10', petitAuBout: 'attack', handfulAttack: 'simple' });
+      expect(donneResult(sans)).toBe(donneResult(avec));
+    }
+    expect(donneResult(row({ taker: 'N', contract: 'garde', mode: 'gap', gap: '10' }))).toBe(70);
+    expect(donneResult(row({ taker: 'E', contract: 'prise', mode: 'gap', gapMade: false, gap: '20' }))).toBe(-45);
+    expect(donneSummary(row({ taker: 'E', contract: 'prise', mode: 'gap', gapMade: false, gap: '20' }))).toBe('Prise · chuté de 20 · -45');
+    // Points du preneur inconnus sans les bouts
+    expect(takerPoints(row({ taker: 'N', contract: 'garde', mode: 'gap', gap: '10' }))).toBeNull();
+    // « chuté de 0 » toujours impossible ; écart sans valeur : rien
+    expect(donneResult(row({ taker: 'N', contract: 'prise', mode: 'gap', gapMade: false, gap: '0' }))).toBeNull();
+    expect(donneResult(row({ taker: 'N', contract: 'prise', mode: 'gap', gap: '' }))).toBeNull();
+    // En « points réalisés », les bouts restent nécessaires
+    expect(donneResult(row({ taker: 'N', contract: 'prise', points: '60' }))).toBeNull();
+    expect(donneMissing(row({ taker: 'N', contract: 'prise', points: '60' }))).toBe('indiquez les bouts du preneur');
+    expect(donneMissing(row({ taker: 'N', contract: 'prise', mode: 'gap' }))).toContain('écart');
   });
 
   it('saisie incomplète : pas de résultat', () => {

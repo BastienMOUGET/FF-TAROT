@@ -162,8 +162,13 @@ import { RouteSheet, RouteSheetSeat, Seat } from '../../core/api.types';
     .title { font-size: 1em; color: #424242; }
     .where { display: flex; gap: 20px; align-items: center; }
     .qr-fig { display: inline-flex; flex-direction: column; align-items: center; }
-    .qr-entry { margin: -10px 0 2px 4px; }
-    .qr-wifi { margin: -10px 14px 2px 0; align-self: flex-start; }
+    /* Pas de marge négative : à l'impression, la feuille (hauteur fixe,
+       overflow caché) coupait le haut des QR codes remontés au-dessus de
+       l'en-tête — QR code tronqué, illisible au club (retour du
+       2026-12-17). Un liseré blanc les détache du texte voisin. */
+    .qr-entry { margin: 0 0 2px 6px; align-self: flex-start; }
+    .qr-wifi { margin: 0 14px 2px 0; align-self: flex-start; }
+    .qr-fig app-qr-code { background: #fff; padding: 2px; }
     header .title { flex: 1; }
     .qr-cap { font-size: 7pt; line-height: 1; color: #424242; margin-top: 1px; white-space: nowrap; }
     .big { font-size: 1.4em; font-weight: 700; }
@@ -210,12 +215,14 @@ import { RouteSheet, RouteSheetSeat, Seat } from '../../core/api.types';
         page-break-inside: avoid; break-inside: avoid;
       }
       .sheet:nth-child(even) {
-        border-top: 1px dashed #9e9e9e; padding-top: 4mm;
+        border-top: 1px dashed #9e9e9e; padding-top: 3mm;
         page-break-after: always; break-after: page;
       }
       .sheet:last-child { page-break-after: auto; break-after: auto; }
       table { font-size: 10pt; }
-      td { height: 7.5mm; }
+      /* 7,3 mm : la place rendue aux QR codes (plus de marge négative)
+         garde 8 donnes par demi-page. */
+      td { height: 7.3mm; }
       tr.total td { height: 9mm; }
       th, td { padding: 1px 3px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       .big { font-size: 12pt; }

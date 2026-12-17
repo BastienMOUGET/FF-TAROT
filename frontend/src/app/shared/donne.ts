@@ -53,14 +53,35 @@ export function takerPoints(r: DonneRow): number | null {
   return p >= 0 && p <= 91 ? p : null;
 }
 
+// « Fait de / chuté de » sans les bouts : le résultat ne dépend que de
+// l'écart (25 + écart, × contrat, + annonces), pas des bouts. On calcule
+// avec des bouts de convention (3 si fait, 0 si chuté) qui donnent le même
+// écart ; les points réalisés restent, eux, inconnus (takerPoints → null).
+// Retour du 2026-12-16 : la donne ne se calculait pas sans les bouts.
+function gapWithoutOudlers(r: DonneRow): { oudlers: number; points: number } | null {
+  if (r.mode !== 'gap' || r.oudlers !== null || !isInt(r.gap)) return null;
+  const g = Number(r.gap);
+  if (!r.gapMade && g === 0) return null;
+  const o = r.gapMade ? 3 : 0;
+  const p = r.gapMade ? TARGET[o] + g : TARGET[o] - g;
+  return p >= 0 && p <= 91 ? { oudlers: o, points: p } : null;
+}
+
 // Calcul détaillé (modes points / gap), ou null.
 export function donneDeal(r: DonneRow): DealResult | null {
-  if (!r.taker || r.mode === 'result' || !r.contract || r.oudlers === null) return null;
-  const pts = takerPoints(r);
+  if (!r.taker || r.mode === 'result' || !r.contract) return null;
+  let oudlers = r.oudlers;
+  let pts = takerPoints(r);
+  if (oudlers === null) {
+    const w = gapWithoutOudlers(r);
+    if (!w) return null;
+    oudlers = w.oudlers;
+    pts = w.points;
+  }
   if (pts === null) return null;
   return computeDeal({
     contract: r.contract,
-    oudlers: r.oudlers as DealInput['oudlers'],
+    oudlers: oudlers as DealInput['oudlers'],
     points: pts,
     petitAuBout: r.petitAuBout,
     handfulAttack: r.handfulAttack,
@@ -97,9 +118,11 @@ export function donneMissing(r: DonneRow): string {
   if (!r.taker) return 'choisissez le preneur';
   if (r.mode === 'result') return 'indiquez le résultat de la donne';
   if (!r.contract) return 'choisissez le contrat';
-  if (r.oudlers === null) return 'indiquez les bouts du preneur';
-  if (r.mode === 'points') return isInt(r.points) ? 'points réalisés entre 0 et 91' : 'indiquez les points réalisés';
-  if (!isInt(r.gap)) return 'indiquez l’écart';
+  if (r.mode === 'points') {
+    if (r.oudlers === null) return 'indiquez les bouts du preneur';
+    return isInt(r.points) ? 'points réalisés entre 0 et 91' : 'indiquez les points réalisés';
+  }
+  if (!isInt(r.gap)) return 'indiquez l’écart (« fait de » ou « chuté de »)';
   return !r.gapMade && Number(r.gap) === 0 ? 'un contrat ne chute pas de 0' : 'écart impossible pour ces bouts';
 }
 

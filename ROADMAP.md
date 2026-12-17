@@ -7,6 +7,96 @@
 
 ---
 
+## ✅ v3.0.46 — Téléphone : 6e donne transmise, QR codes entiers à l'impression, « fait de / chuté de » sans les bouts, Tarot Plus *(livré, 2026-12-17)*
+
+**Aucune migration** : interface seule (serveur et base identiques à la
+v3.0.45). Installation par-dessus la précédente, sans perte de données.
+Vérifié avant livraison : 39 tests unitaires et 20 parcours de bout en bout,
+tous verts.
+
+### Soirée du club en v3.0.45 : 6e donne absente du PC, QR code tronqué
+
+Retour du 2026-12-17 (saisie au téléphone sur le routeur du club,
+connexion locale correcte) :
+
+- **6e donne non transmise** malgré « Valider la table » ; saisie à la
+  main au PC. Cause la plus probable : la donne était en « fait de / chuté
+  de » sans les bouts, que la v3.0.45 exigeait encore — donne incomplète,
+  donc ni envoyée au PC (5 donnes affichées) ni validable ; le bouton
+  « Valider la table » était grisé, sans un mot. Corrigé : bouts
+  facultatifs en « fait de / chuté de » (voir plus bas) ; « Valider la
+  table » reste actif et, s'il manque quelque chose, l'annonce
+  (« Donne 6 incomplète : … ») et rouvre la donne. Par précaution, une
+  validation demandée pendant l'envoi de la dernière donne attend la fin
+  de cet envoi (sinon refus « modifiée sur un autre téléphone » sur un
+  réseau lent).
+- **QR code tronqué à l'impression**, illisible pour certains téléphones :
+  les QR codes étaient remontés au-dessus de l'en-tête (marge négative) et
+  la feuille imprimée, de hauteur fixe, coupait ce qui dépassait. Marge
+  négative supprimée, liseré blanc autour des QR codes ; place récupérée
+  (lignes de donnes à 7,3 mm, 3 mm sous le pointillé) : 8 donnes par
+  demi-page.
+
+#### Vérifié
+
+11 contrôles (`e2e-club-6e-donne.js`) : 6 donnes en « fait de / chuté de »
+sans bouts toutes au PC puis transmises ; donne 6 incomplète → bouton
+actif, message « Donne 6 incomplète », rien de transmis, donne rouverte,
+puis complétée et transmise (6 donnes) ; réseau lent (1,5 s de latence) et
+validation immédiate → 6 donnes transmises, aucun faux message ;
+impression : tous les QR codes dans leur feuille. Test Wi-Fi (6 et 8
+donnes par demi-page) : d'abord 8 px de trop sur les feuilles du bas,
+corrigé, puis repassé. Tests téléphone, deux téléphones, QR de test et
+connexion rejoués.
+
+### Le marqueur s'appelle « Tarot Plus »
+
+Choix du 2026-12-16 (proposé par l'utilisateur pour partager une séance
+entre amis ou en famille). Titre de l'écran d'accueil, de l'onglet, nom
+sous l'icône du téléphone (manifeste `name` / `short_name`, titre iPhone)
+et descriptions : « Tarot Plus », avec le sous-titre « Le marqueur de
+tarot ». Clés de stockage inchangées : parties, groupe et soirées déjà
+enregistrés sont conservés. Tests marqueur, groupe, soirée et import .vcf
+rejoués.
+
+Logo choisi le 2026-12-16 parmi six propositions (dossier
+`Documents\PABB90-tests\logos-tarot-plus`) : fond vert du tapis, « Tarot »
+en haut, grand « + » rouge cerclé de crème. Fichiers `icon.svg`,
+`icon-192.png`, `icon-512.png` et `icon-maskable-512.png` (dessin réduit à
+80 % : Android peut découper l'icône en rond sans rien couper) ; couleur de
+thème verte ; logo arrondi sur l'écran d'accueil de l'application. Cache du
+service worker passé en v2 : un téléphone qui avait déjà l'application
+reprend les nouvelles icônes (mêmes noms de fichiers). Rendus vérifiés
+(iPhone, Android rond et arrondi), tests de Tarot Plus rejoués.
+
+Correction d'affichage (vue en préparant la vidéo, 2026-12-16) : le
+« Petit mot » de l'invitation s'écrivait en police à chasse fixe (les
+`textarea` n'héritaient pas de la police de l'application).
+
+### « Fait de / chuté de » : calcul sans les bouts
+
+Retour du 2026-12-16 (essai de Tarot Plus) : preneur, contrat et « fait
+de 10 » saisis, mais aucun résultat. Le calcul attendait aussi les bouts,
+signalé par un petit texte gris passé inaperçu. En « fait de / chuté de »,
+le résultat ne dépend pas des bouts (25 + écart, × contrat, + annonces) :
+ils deviennent facultatifs (`donne.ts`, bouts de convention 3 si fait, 0
+si chuté, même écart ; points du preneur laissés inconnus). Ils restent
+nécessaires en « points du preneur ». Libellé « Bouts du preneur
+(facultatif en « fait de / chuté de ») » ; ce qui manque pour calculer
+s'affiche dans un encadré orange. Composant partagé : vaut pour Tarot
+Plus et pour la saisie au téléphone de PABB90.
+
+#### Vérifié
+
+Test unitaire (résultat identique avec et sans les bouts pour 0 à 3
+bouts, annonces comprises ; chuté sans bouts −45 ; résumé ; points du
+preneur inconnus ; « chuté de 0 » refusé ; bouts toujours exigés en
+« points du preneur ») : 22 tests de la donne et du barème. Saisie
+reproduite : « fait de 10 » en garde → +70, avec ou sans bouts. Tests
+marqueur, téléphone (22), soirée, groupe et deux téléphones rejoués.
+
+---
+
 ## ✅ v3.0.45 — Saisie au PC sans table à 0, « Pointés ce soir », lecteur de cartes AZERTY, QR codes éloignés *(livré, 2026-12-15)*
 
 **Aucune migration** : interface seule (serveur et base identiques à la

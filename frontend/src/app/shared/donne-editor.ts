@@ -34,7 +34,10 @@ export interface DonnePlayer {
           <button type="button" class="ch" [class.on]="row().contract === c" [disabled]="readonly()" (click)="set({ contract: c })">{{ label[c] }}</button>
         }
       </div>
-      <div class="lbl">Bouts du preneur @if (row().oudlers !== null) { <span class="hint">— {{ target[row().oudlers!] }} points à faire</span> }</div>
+      <div class="lbl">Bouts du preneur
+        @if (row().oudlers !== null) { <span class="hint">— {{ target[row().oudlers!] }} points à faire</span> }
+        @else if (row().mode === 'gap') { <span class="opt">(facultatif en « fait de / chuté de »)</span> }
+      </div>
       <div class="g4">
         @for (b of [0, 1, 2, 3]; track b) {
           <button type="button" class="ch" [class.on]="row().oudlers === b" [disabled]="readonly()" (click)="set({ oudlers: b })">{{ b }}</button>
@@ -159,7 +162,10 @@ export interface DonnePlayer {
     .res small { display: block; color: #5b6478; font-size: .8em; margin-top: 2px; }
     .pts { display: flex; justify-content: space-between; margin-top: 8px; font-variant-numeric: tabular-nums; }
     .neg { color: #c62828; }
-    .miss { color: #5b6478; font-size: .85em; margin: 10px 0 0; }
+    /* Ce qui manque pour calculer : bien visible (on croyait la saisie
+       finie sans voir que le calcul attendait encore une information). */
+    .miss { color: #8a4b00; background: #fff3e0; font-weight: 600; font-size: .9em; margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; }
+    .opt { color: #6b7487; font-weight: 400; }
   `,
 })
 export class DonneEditor {

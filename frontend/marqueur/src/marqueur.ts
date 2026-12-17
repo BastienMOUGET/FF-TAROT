@@ -15,7 +15,7 @@ import {
 } from '../../src/app/shared/soiree';
 import { QrCode } from '../../src/app/shared/qr-code';
 
-// Marqueur de tarot autonome : tarot à 4, ou à 3 avec un Relais fixe en
+// Tarot Plus, marqueur de tarot autonome : tarot à 4, ou à 3 avec un Relais fixe en
 // Nord (comme au club : le Relais marque des points mais ne prend pas).
 // Aucune connexion, aucun compte : les parties sont gardées dans le
 // téléphone (localStorage) et se partagent à la demande. Même saisie de
@@ -61,8 +61,8 @@ function nowTitle(): string {
           <header class="brand">
             <img src="icon.svg" alt="" />
             <div>
-              <h1>Marqueur de tarot</h1>
-              <p class="sub">Barème FFT · tarot à 4, ou à 3 avec Relais</p>
+              <h1>Tarot Plus</h1>
+              <p class="sub">Le marqueur de tarot · barème FFT, à 4 ou à 3 avec Relais</p>
             </div>
           </header>
           @if (homeMsg()) { <p class="banner">{{ homeMsg() }}</p> }

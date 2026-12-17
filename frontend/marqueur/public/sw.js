@@ -2,13 +2,15 @@
 // après une première visite. Réseau d'abord pour la page (mise à jour dès
 // qu'une connexion est là), cache sinon ; cache d'abord pour les fichiers
 // versionnés (noms avec empreinte).
-const CACHE = 'marqueur-tarot-v1';
+// v2 : icônes « Tarot Plus » (mêmes noms de fichiers que les anciennes :
+// un nouveau cache évite de garder les anciennes en mémoire).
+const CACHE = 'marqueur-tarot-v2';
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
     caches
       .open(CACHE)
-      .then((c) => c.addAll(['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png']))
+      .then((c) => c.addAll(['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png']))
       .then(() => self.skipWaiting())
   );
 });
