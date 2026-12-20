@@ -7,6 +7,96 @@
 
 ---
 
+## ✅ v3.0.47 — « Mes résultats » sur le téléphone des joueurs, code d'un Challenge modifiable, plus de « Nouvelle équipe » dans Joueurs présents *(livré, 2026-12-21)*
+
+**Aucune migration** : base identique à la v3.0.46. Le serveur gagne une
+route publique en lecture (`GET /api/resultats/soiree`). Installation
+par-dessus la précédente, sans perte de données. Testé localement par le club
+avant livraison.
+
+### « Joueurs présents » : plus de section « Nouvelle équipe »
+
+Retour du 2026-12-20 : sous la liste des joueurs d'un tournoi (Challenge ou
+Tournoi simple → Joueurs), la carte « Nouvelle équipe (Libre par 3 ou 4) »
+et la liste « Équipes inscrites » subsistaient. C'était l'inscription manuelle
+des tables d'avant le tirage au sort. Elle prêtait à confusion avec les
+« Tournois par équipes » du menu, qui ont leur propre page. Retirées de
+`teams.page.ts`, ainsi que le formulaire associé. Restent sur la page : le
+pointage, le tirage au sort, « Remplacer un joueur », « Retirer un joueur du
+placement », « Refaire les tables » et le Relais. Aucun changement côté
+serveur, aucune migration.
+
+Vérifié : nouveau parcours `e2e-sans-equipes` (section absente avant et après
+tirage, 7 joueurs → 4 + 3, 2 manches générées, refaire les tables). Les 16
+autres parcours de bout en bout qui touchent au pointage et aux tournois
+restent verts. Captures avant/après identiques hors section retirée.
+
+### Modifier aussi le code d'un Challenge
+
+Demande du 2026-12-20, après le renommage livré en v3.0.45. Le bouton devient
+« Modifier le nom et le code » : deux champs, Code (20 caractères au plus) et
+Nom, dans l'en-tête de la page du Challenge (administrateur, même clôturé).
+Le serveur acceptait déjà le code dans la mise à jour, et la base le garde
+unique. Un code déjà pris est refusé avec le message « Le code « X » est déjà
+utilisé par un autre Challenge » au lieu de « Doublon ». Un code vide est
+refusé, les espaces superflus sont retirés. Tournois, manches et classements
+sont rattachés au Challenge par son identifiant interne : changer le code ne
+touche à aucun résultat. Notice mise à jour. Aucun changement côté serveur,
+aucune migration.
+
+Vérifié : `e2e-renommer` étendu (20 contrôles : code prérempli, vide refusé,
+code pris refusé, code seul, nom et code ensemble, tournois conservés et
+affichant le nouveau code, Challenge clôturé). Les 16 autres parcours restent
+verts.
+
+### « Mes résultats » : chaque joueur suit ses résultats sur son téléphone
+
+Demande du 2026-12-20. Un 4e QR code sur l'affichette (« Consultez vos
+résultats ») ouvre
+`/resultats`, sans compte. Le joueur tape le début de son nom, de son prénom
+ou son numéro de licence (accents et majuscules ignorés), parmi les joueurs
+de la soirée seulement, et touche son nom ; le téléphone le retient
+(« Ce n'est pas moi » pour changer). Il voit :
+
+- à chaque manche : sa table, son siège, ses points et sa place
+  (« 6e / 8 »), marqués * et « provisoires » tant que la table n'est pas
+  confirmée au PC, « à saisir » sinon ;
+- son total de la soirée et sa place au tournoi ;
+- pour un Challenge : ses points Challenge, sa place et ses tournois joués,
+  avec la mention que le tournoi du soir y entrera une fois terminé (le
+  Challenge ne compte que les tournois terminés) ;
+- sur demande, les classements complets du tournoi et du Challenge, sa ligne
+  en évidence.
+
+La page s'actualise chaque minute (page visible) et par « Actualiser ».
+
+Serveur : un module `player-results` et une route publique en lecture,
+`GET /api/resultats/soiree` : le dernier tournoi créé dont le tirage est
+fait (hors classement importé) et ses joueurs, sans les Relais. Les
+résultats viennent des classements déjà publics (`ranking-detail`,
+`rounds/:id/ranking`, `challenge-ranking`) : ce sont exactement les chiffres
+du PC. Aucune migration. Notice : paragraphe « Mes résultats », avec la limite
+de 8 appareils du point d'accès mobile de Windows (les téléphones des joueurs
+s'ajoutent à ceux des tables : au-delà, un routeur Wi-Fi).
+
+Affichette (retours du 2026-12-21) :
+- titre « Saisie sur téléphones et Vos résultats » ;
+- les QR codes de vérification et des résultats ont la taille de celui du
+  Wi-Fi ;
+- plus d'espace entre les étapes 1 et 2 ;
+- espaces insécables dans les guillemets (« » » ne passe plus seul à la
+  ligne) ;
+- un peu d'air au-dessus du titre à l'impression.
+
+Elle tient toujours sur une page A4 portrait.
+
+Vérifié : nouveau parcours `e2e-mes-resultats` (27 contrôles : API sans
+compte, recherche par nom, prénom sans accent, licence, inconnu ; manches,
+total et places comparés aux classements du PC ; Challenge ; classements
+complets ; mémorisation ; « Ce n'est pas moi » ; table provisoire puis
+confirmée ; affichette à 4 étapes sur une page A4). `e2e-wifi` mis à jour
+(3 QR codes sur l'affichette). Les 21 autres parcours restent verts.
+
 ## ✅ v3.0.46 — Téléphone : 6e donne transmise, QR codes entiers à l'impression, « fait de / chuté de » sans les bouts, Tarot Plus *(livré, 2026-12-17)*
 
 **Aucune migration** : interface seule (serveur et base identiques à la

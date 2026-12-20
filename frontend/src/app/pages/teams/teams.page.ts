@@ -1,7 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Location } from '@angular/common';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Observable, forkJoin, from, of } from 'rxjs';
 import { concatMap, toArray } from 'rxjs/operators';
 
@@ -9,7 +8,6 @@ import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatCheckboxModule } from '@angular/material/checkbox';
-import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -32,12 +30,10 @@ import { DrawnSeat, Orientation, drawSeats } from './seat-draw';
 @Component({
   selector: 'app-teams-page',
   imports: [
-    ReactiveFormsModule,
     MatCardModule,
     MatButtonModule,
     MatIconModule,
     MatCheckboxModule,
-    MatButtonToggleModule,
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
@@ -335,100 +331,6 @@ import { DrawnSeat, Orientation, drawSeats } from './seat-draw';
         </mat-card-content>
       </mat-card>
     }
-
-    <mat-card class="form-card">
-      <mat-card-header>
-        <mat-card-title>Nouvelle équipe (Libre par 3 ou 4)</mat-card-title>
-        <mat-card-subtitle>
-          @if (teamSize() === 4) {
-            2 joueurs NS + 2 joueurs EO
-          } @else {
-            2 joueurs NS + 1 joueur EO
-          }
-        </mat-card-subtitle>
-        <button
-          mat-icon-button
-          type="button"
-          (click)="openNewPlayer()"
-          title="Nouveau joueur"
-        >
-          <mat-icon>person_add</mat-icon>
-        </button>
-      </mat-card-header>
-      <mat-card-content>
-        <mat-button-toggle-group
-          class="size-toggle"
-          [value]="teamSize()"
-          (change)="setTeamSize($event.value)"
-        >
-          <mat-button-toggle [value]="4">4 joueurs</mat-button-toggle>
-          <mat-button-toggle [value]="3">3 joueurs</mat-button-toggle>
-        </mat-button-toggle-group>
-        <form [formGroup]="form" (ngSubmit)="add()">
-          <div class="grid">
-            @for (slot of slots(); track slot.idx) {
-              <mat-form-field appearance="outline">
-                <mat-label
-                  >{{ slot.label }} ({{ slot.pair }})</mat-label
-                >
-                <mat-select [formControlName]="'p' + slot.idx">
-                  @for (p of players(); track p.id) {
-                    <mat-option [value]="p.id">
-                      {{ p.name }} {{ p.firstname }}
-                      @if (p.licence) {
-                        ({{ p.licence }})
-                      }
-                    </mat-option>
-                  }
-                </mat-select>
-              </mat-form-field>
-            }
-          </div>
-          <button
-            mat-flat-button
-            color="primary"
-            type="submit"
-            [disabled]="form.invalid || saving()"
-          >
-            <mat-icon>person_add</mat-icon>
-            Inscrire l'équipe
-          </button>
-        </form>
-      </mat-card-content>
-    </mat-card>
-
-    <h2>Équipes inscrites ({{ teams().length }})</h2>
-    @if (teams().length === 0) {
-      <p class="empty">Aucune équipe pour l'instant.</p>
-    } @else {
-      <div class="teams">
-        @for (t of teams(); track t.id) {
-          <mat-card class="team">
-            <mat-card-header>
-              <mat-card-title>Équipe {{ t.team_number }}</mat-card-title>
-              <button
-                mat-icon-button
-                color="warn"
-                (click)="remove(t.id)"
-                title="Supprimer"
-              >
-                <mat-icon>delete</mat-icon>
-              </button>
-            </mat-card-header>
-            <mat-card-content>
-              <ul>
-                @for (p of t.players; track p.player_id) {
-                  <li>
-                    <strong>{{ p.pair }}</strong>
-                    {{ p.name }} {{ p.firstname }}
-                  </li>
-                }
-              </ul>
-            </mat-card-content>
-          </mat-card>
-        }
-      </div>
-    }
   `,
   styles: `
     .back {
@@ -496,22 +398,7 @@ import { DrawnSeat, Orientation, drawSeats } from './seat-draw';
     .edit-player { opacity: 0.5; }
     .draw-row:hover .edit-player { opacity: 1; }
     .orientation-select { width: 150px; font-size: 0.85em; }
-    .size-toggle { margin-bottom: 16px; }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 16px;
-      margin-bottom: 16px;
-    }
     .empty { color: #757575; }
-    .teams {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-      gap: 16px;
-    }
-    .team mat-card-header { justify-content: space-between; }
-    .team ul { list-style: none; padding: 0; margin: 0; }
-    .team li { padding: 4px 0; }
   `,
 })
 export class TeamsPage implements OnInit {
@@ -519,7 +406,6 @@ export class TeamsPage implements OnInit {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private location = inject(Location);
-  private fb = inject(FormBuilder);
   private snack = inject(MatSnackBar);
   private dialog = inject(MatDialog);
   protected settings = inject(AppSettings);
@@ -527,7 +413,6 @@ export class TeamsPage implements OnInit {
   subTournamentId = signal(0);
   players = signal<Player[]>([]);
   teams = signal<Team[]>([]);
-  saving = signal(false);
 
   drawSelection = signal<Set<number>>(new Set());
   roundCount = signal(0);
@@ -603,26 +488,6 @@ export class TeamsPage implements OnInit {
   }
   drawPlan = computed(() => this.decompose(this.drawCount()));
   canDraw = computed(() => this.drawPlan() !== null);
-
-  teamSize = signal<3 | 4>(4);
-  slots = computed(() => {
-    const base = [
-      { idx: 1, label: 'Joueur 1', pair: 'NS' as const },
-      { idx: 2, label: 'Joueur 2', pair: 'NS' as const },
-      { idx: 3, label: 'Joueur 3', pair: 'EO' as const },
-    ];
-    if (this.teamSize() === 4) {
-      base.push({ idx: 4, label: 'Joueur 4', pair: 'EO' as const });
-    }
-    return base;
-  });
-
-  form = this.fb.nonNullable.group({
-    p1: [null as number | null, Validators.required],
-    p2: [null as number | null, Validators.required],
-    p3: [null as number | null, Validators.required],
-    p4: [null as number | null, Validators.required],
-  });
 
   ngOnInit(): void {
     const id = Number(this.route.snapshot.paramMap.get('id'));
@@ -833,67 +698,6 @@ export class TeamsPage implements OnInit {
     this.snack.open(e?.error?.error || 'Opération impossible', 'Fermer', {
       duration: 4000,
     });
-  }
-
-  setTeamSize(size: 3 | 4): void {
-    this.teamSize.set(size);
-    const p4 = this.form.controls.p4;
-    if (size === 3) {
-      p4.clearValidators();
-      p4.setValue(null);
-    } else {
-      p4.setValidators(Validators.required);
-    }
-    p4.updateValueAndValidity();
-  }
-
-  add(): void {
-    const v = this.form.getRawValue();
-    const size = this.teamSize();
-    const ids = size === 4 ? [v.p1, v.p2, v.p3, v.p4] : [v.p1, v.p2, v.p3];
-    if (ids.some((id) => !id)) return;
-    if (new Set(ids).size !== ids.length) {
-      this.snack.open('Doublon : un joueur est sélectionné plusieurs fois', 'Fermer', { duration: 3000 });
-      return;
-    }
-    const players =
-      size === 4
-        ? [
-            { player_id: v.p1!, pair: 'NS' as Pair },
-            { player_id: v.p2!, pair: 'NS' as Pair },
-            { player_id: v.p3!, pair: 'EO' as Pair },
-            { player_id: v.p4!, pair: 'EO' as Pair },
-          ]
-        : [
-            { player_id: v.p1!, pair: 'NS' as Pair },
-            { player_id: v.p2!, pair: 'NS' as Pair },
-            { player_id: v.p3!, pair: 'EO' as Pair },
-          ];
-    this.saving.set(true);
-    this.api
-      .createTeam(this.subTournamentId(), players)
-      .subscribe({
-        next: () => {
-          this.snack.open('Équipe inscrite', 'Fermer', { duration: 2000 });
-          this.form.reset();
-          this.setTeamSize(this.teamSize());
-          this.refreshTeams();
-          this.saving.set(false);
-        },
-        error: (err) => {
-          this.snack.open(
-            err?.error?.error || 'Erreur',
-            'Fermer',
-            { duration: 3000 }
-          );
-          this.saving.set(false);
-        },
-      });
-  }
-
-  remove(id: number): void {
-    if (!confirm("Supprimer cette équipe ?")) return;
-    this.api.deleteTeam(id).subscribe(() => this.refreshTeams());
   }
 
   goBack(): void {

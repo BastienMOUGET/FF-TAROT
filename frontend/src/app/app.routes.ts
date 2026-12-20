@@ -22,6 +22,13 @@ export const routes: Routes = [
       import('./pages/phone-test/phone-test.page').then((m) => m.PhoneTestPage),
   },
   {
+    // « Mes résultats » d'un joueur sur son téléphone (QR code de
+    // l'affichette), sans compte, en lecture seule.
+    path: 'resultats',
+    loadComponent: () =>
+      import('./pages/my-results/my-results.page').then((m) => m.MyResultsPage),
+  },
+  {
     path: '',
     canActivate: [authGuard],
     loadComponent: () =>

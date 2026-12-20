@@ -303,6 +303,20 @@ import { environment } from '../../../environments/environment';
           n'est pas la limite : il a été essayé avec 40 téléphones à la fois.
         </p>
         <p>
+          <strong>Mes résultats</strong> — chaque joueur peut suivre ses
+          résultats sur son propre téléphone : QR code « 4 · Consultez vos
+          résultats » de l'affichette, puis son nom ou son numéro de licence.
+          Il voit ses points et sa place à chaque manche (provisoires tant que
+          la table n'est pas confirmée au PC), son total et sa place au
+          tournoi, ses points et sa place au Challenge, et peut afficher les
+          classements complets. La page s'actualise toute seule chaque minute
+          et le téléphone retient le joueur. Lecture seule, sans compte. Le
+          Challenge ne compte que les tournois terminés : celui de la soirée y
+          entre une fois terminé. Chaque téléphone de joueur occupe une place
+          sur le Wi-Fi : au-delà de 8 appareils, le point d'accès mobile de
+          Windows ne suffit plus, il faut un routeur Wi-Fi.
+        </p>
+        <p>
           <strong>Deux téléphones sur une table</strong> — possible, par
           exemple pour prendre le relais d'un téléphone sans batterie : le
           second scanne le même QR code et retrouve les donnes déjà
@@ -367,10 +381,12 @@ import { environment } from '../../../environments/environment';
           attribué à un autre joueur est refusé.
         </p>
         <p>
-          <strong>Renommer un Challenge</strong> — bouton « Modifier le nom »
-          sur sa page (administrateur) ; Entrée enregistre, Échap annule. Le
-          reste du Challenge, ses tournois et ses classements ne changent
-          pas ; un Challenge clôturé peut aussi être renommé.
+          <strong>Renommer un Challenge</strong> — bouton « Modifier le nom
+          et le code » sur sa page (administrateur) ; Entrée enregistre, Échap
+          annule. Le code doit rester unique : un code déjà pris par un autre
+          Challenge est refusé. Le reste du Challenge, ses tournois et ses
+          classements ne changent pas ; un Challenge clôturé peut aussi être
+          renommé.
         </p>
         <p>
           <strong>Clôturer un Challenge</strong> — quand il est terminé,

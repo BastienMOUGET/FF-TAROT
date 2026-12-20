@@ -342,6 +342,20 @@ export interface TableEntryHand {
   // Détail de la saisie au téléphone (JSON, migration 016).
   detail?: string | null;
 }
+// « Mes résultats » sur le téléphone : la soirée en cours et ses joueurs
+// (GET /api/resultats/soiree, sans compte).
+export interface Soiree {
+  sub_tournament_id: number;
+  label: string;
+  tournament_id: number;
+  tournament_name: string;
+  tournament_code: string;
+  kind: TournamentKind;
+  date: string | null;
+  rounds_planned: number;
+  players: { id: number; name: string; firstname: string; licence: string | null }[];
+}
+
 export interface TableEntry {
   round_id: number;
   round_number: number;

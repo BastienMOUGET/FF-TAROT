@@ -158,6 +158,10 @@ public class Routes {
         app.Get("/api/tournaments/:tournamentId/challenge-ranking", ctx => ModRanking.GetChallengeRanking(ctx, db))
         app.Post("/api/tournaments/:tournamentId/import-ranking", ctx => ModRanking.ImportRanking(ctx, db))
 
+        // « Mes résultats » sur le téléphone d'un joueur (QR code de
+        // l'affichette) : la soirée en cours et ses joueurs, sans compte.
+        app.Get("/api/resultats/soiree", ctx => ModPlayerResults.Soiree(ctx, db))
+
         // Feuille de route (imprimable)
         app.Get("/api/sub-tournaments/:subTournamentId/route-sheet", ctx => ModRouteSheet.Get(ctx, db))
 

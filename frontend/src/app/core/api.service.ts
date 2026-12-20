@@ -6,7 +6,7 @@ import { environment } from '../../environments/environment';
 import {
   ChallengeRanking, Club, DonneSet, Hand, MovementPattern, Pair,
   Penalty, PenaltyType, Player, PlayerImportResult, PlayerImportRow, PpEntry,
-  RankingDetail, RankingEntry, RankingImportResult, RankingImportRow, Round, RoundRanking, RouteSheet, Seat, Settings, SubTournament, TableEntry, TableEntryHand, TableResult, Team,
+  RankingDetail, RankingEntry, RankingImportResult, RankingImportRow, Round, RoundRanking, RouteSheet, Seat, Settings, Soiree, SubTournament, TableEntry, TableEntryHand, TableResult, Team,
   Tournament, User, Squad, SquadRankingEntry, TournamentKind,
 } from './api.types';
 
@@ -225,6 +225,8 @@ export class ApiService {
     this.http.put<TableEntry>(`${this.base}/table-entry/${roundId}/${table}/${token}/hands`, base === undefined ? { hands } : { hands, base });
   submitTableEntry = (roundId: number, table: number, token: string): Observable<TableEntry> =>
     this.http.post<TableEntry>(`${this.base}/table-entry/${roundId}/${table}/${token}/submit`, {});
+  // « Mes résultats » (QR code de l'affichette) : soirée en cours, sans compte.
+  soiree = (): Observable<Soiree> => this.http.get<Soiree>(`${this.base}/resultats/soiree`);
   unvalidateTable = (roundId: number, tableNumber: number): Observable<TableResult> =>
     this.http.post<TableResult>(
       `${this.base}/rounds/${roundId}/tables/${tableNumber}/unvalidate`,

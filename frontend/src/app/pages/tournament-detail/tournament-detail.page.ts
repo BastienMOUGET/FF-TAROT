@@ -165,11 +165,20 @@ export class SubTournamentDialog implements OnInit {
       <mat-card class="head">
         <mat-card-header>
           @if (renaming()) {
-            <!-- Nom du Challenge modifiable (demande du 2026-12-10). -->
-            <div class="rename">
-              <input #rn class="rename-input" [value]="t.name" maxlength="150" aria-label="Nom du Challenge"
-                     (keydown.enter)="saveName(t, rn.value)" (keydown.escape)="renaming.set(false)" />
-              <button mat-flat-button color="primary" type="button" (click)="saveName(t, rn.value)">Enregistrer</button>
+            <!-- Nom (demande du 2026-12-10) et code (demande du 2026-12-20)
+                 du Challenge modifiables. -->
+            <div mat-card-title class="rename">
+              <label class="rename-field">
+                <span>Code</span>
+                <input #rc class="rename-code" [value]="t.code" maxlength="20" aria-label="Code du Challenge"
+                       (keydown.enter)="saveName(t, rc.value, rn.value)" (keydown.escape)="renaming.set(false)" />
+              </label>
+              <label class="rename-field">
+                <span>Nom</span>
+                <input #rn class="rename-input" [value]="t.name" maxlength="150" aria-label="Nom du Challenge"
+                       (keydown.enter)="saveName(t, rc.value, rn.value)" (keydown.escape)="renaming.set(false)" />
+              </label>
+              <button mat-flat-button color="primary" type="button" (click)="saveName(t, rc.value, rn.value)">Enregistrer</button>
               <button mat-button type="button" (click)="renaming.set(false)">Annuler</button>
             </div>
           } @else {
@@ -196,7 +205,7 @@ export class SubTournamentDialog implements OnInit {
           <mat-card-actions align="end">
             @if (!renaming()) {
               <button mat-stroked-button (click)="startRename()">
-                <mat-icon>edit</mat-icon> Modifier le nom
+                <mat-icon>edit</mat-icon> Modifier le nom et le code
               </button>
             }
             @if (isClosed(t)) {
@@ -502,8 +511,11 @@ export class SubTournamentDialog implements OnInit {
     .sub-open { display: flex; align-items: center; color: #1976d2; font-size: 0.9em; }
     .challenge-card mat-card-content { display: flex; flex-direction: column; gap: 12px; }
     .head-logo { margin-right: 12px; }
-    .rename { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
-    .rename-input { font: inherit; font-size: 1.25em; padding: 6px 10px; border: 1px solid #90a4c8; border-radius: 6px; min-width: 320px; }
+    .rename { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+    .rename-field { display: flex; flex-direction: column; gap: 2px; font-size: 13px; line-height: 1.3; color: #5b6478; }
+    .rename-input, .rename-code { font: inherit; font-size: 18px; padding: 6px 10px; border: 1px solid #90a4c8; border-radius: 6px; }
+    .rename-input { min-width: 320px; }
+    .rename-code { width: 150px; }
     .table-wrap { overflow-x: auto; }
     .challenge-table { border-collapse: collapse; white-space: nowrap; font-size: 0.92em; }
     .challenge-table th, .challenge-table td {
@@ -670,23 +682,37 @@ export class TournamentDetailPage implements OnInit {
       el?.select();
     });
   }
-  saveName(t: Tournament, value: string): void {
+  // Le code aussi (demande du 2026-12-20) : les tournois, manches et
+  // classements sont rattachés au Challenge par son numéro interne, pas par
+  // son code ; le changer ne touche à aucun résultat. Il reste unique.
+  saveName(t: Tournament, codeValue: string, value: string): void {
+    const code = codeValue.replace(/\s+/g, ' ').trim();
     const name = value.replace(/\s+/g, ' ').trim();
+    if (!code) {
+      this.snack.open('Le code ne peut pas être vide', 'Fermer', { duration: 3000 });
+      return;
+    }
     if (!name) {
       this.snack.open('Le nom ne peut pas être vide', 'Fermer', { duration: 3000 });
       return;
     }
-    if (name === t.name) {
+    if (name === t.name && code === t.code) {
       this.renaming.set(false);
       return;
     }
-    this.api.updateTournament(t.id, { ...t, name }).subscribe({
+    const what = code !== t.code && name !== t.name ? 'Nom et code' : code !== t.code ? 'Code' : 'Nom';
+    this.api.updateTournament(t.id, { ...t, code, name }).subscribe({
       next: (updated) => {
         this.tournament.set(updated);
         this.renaming.set(false);
-        this.snack.open('Nom du Challenge enregistré', 'Fermer', { duration: 2500 });
+        this.snack.open(`${what} du Challenge enregistré${what === 'Nom et code' ? 's' : ''}`, 'Fermer', { duration: 2500 });
       },
-      error: (err) => this.snack.open(err?.error?.error || 'Enregistrement impossible', 'Fermer', { duration: 4000 }),
+      error: (err) =>
+        this.snack.open(
+          err?.status === 409 ? `Le code « ${code} » est déjà utilisé par un autre Challenge` : err?.error?.error || 'Enregistrement impossible',
+          'Fermer',
+          { duration: 5000 }
+        ),
     });
   }
 

@@ -1,0 +1,53 @@
+namespace App
+
+import Amalgame.Web
+import Amalgame.Json
+
+// Module player-results — « Mes résultats » sur le téléphone d'un joueur
+// (demande du 2026-12-20). Le joueur scanne le QR code de l'affichette,
+// cherche son nom ou son numéro de licence parmi les joueurs de la soirée,
+// puis consulte ses points et ses places. Lecture seule, sans compte, comme
+// les classements déjà publics (ranking-detail, rounds/:id/ranking,
+// challenge-ranking) que la page du téléphone interroge ensuite.
+public class ModPlayerResults {
+
+    // GET /api/resultats/soiree
+    // La soirée en cours : le dernier tournoi créé dont le placement est
+    // fait (au moins une place attribuée), hors classement importé. Renvoie
+    // le tournoi, son Challenge et la liste de ses joueurs (sans Relais).
+    // 404 tant qu'aucun tirage n'a été fait.
+    public static HttpResponse Soiree(WebContext ctx, Db db) {
+        let cur: List<List<string>> = db.Rows(
+            "SELECT st.id, st.label, t.id, t.name, t.code, t.kind, t.date, st.rounds_planned FROM sub_tournaments st JOIN tournaments t ON t.id = st.tournament_id WHERE st.imported = FALSE AND EXISTS (SELECT 1 FROM rounds r JOIN seats s ON s.round_id = r.id WHERE r.sub_tournament_id = st.id) ORDER BY st.id DESC LIMIT 1",
+            Db.NoParams())
+        if (cur.Count() == 0) { return J.Err(404, "Aucun tournoi en cours") }
+        let c: List<string> = cur.Get(0)
+        let subId: string = c.Get(0)
+
+        let o: JsonValue = J.Obj()
+        o.AppendEntry("sub_tournament_id", J.CellInt(subId))
+        o.AppendEntry("label", J.CellStr(c.Get(1)))
+        o.AppendEntry("tournament_id", J.CellInt(c.Get(2)))
+        o.AppendEntry("tournament_name", J.CellStr(c.Get(3)))
+        o.AppendEntry("tournament_code", J.CellStr(c.Get(4)))
+        o.AppendEntry("kind", J.CellStr(c.Get(5)))
+        o.AppendEntry("date", J.CellStrN(c.Get(6)))
+        o.AppendEntry("rounds_planned", J.CellInt(c.Get(7)))
+
+        let ps: List<List<string>> = db.Rows(
+            "SELECT DISTINCT p.id, p.name, p.firstname, p.licence FROM seats s JOIN rounds r ON r.id = s.round_id JOIN players p ON p.id = s.player_id WHERE r.sub_tournament_id = ? AND p.is_relais = FALSE ORDER BY p.name, p.firstname",
+            Db.P1(subId))
+        let arr: JsonValue = J.Arr()
+        for i in 0..ps.Count() {
+            let r: List<string> = ps.Get(i)
+            let po: JsonValue = J.Obj()
+            po.AppendEntry("id", J.CellInt(r.Get(0)))
+            po.AppendEntry("name", J.CellStr(r.Get(1)))
+            po.AppendEntry("firstname", J.CellStr(r.Get(2)))
+            po.AppendEntry("licence", J.CellStrN(r.Get(3)))
+            arr.AppendItem(po)
+        }
+        o.AppendEntry("players", arr)
+        return J.Ok(o)
+    }
+}
